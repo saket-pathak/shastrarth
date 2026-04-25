@@ -50,11 +50,7 @@ To build a modern digital platform where users can engage in healthy debates, as
 - Voice-based debates  
 - AI debate moderator  
 - Personalized learning feeds  
-- Mobile application launch  
-
-## 🤝 Contributing
-
-Contributions, ideas, and suggestions are welcome.
+- Mobile application launch  
 
 ## 📜 License
 
