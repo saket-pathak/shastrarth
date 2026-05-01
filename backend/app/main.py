@@ -1,12 +1,16 @@
-# backend/app/main.py
-
 from fastapi import FastAPI
-from app.auth import router as auth_router
+from app.routes import users, debates
+from app.middleware.auth_middleware import AuthMiddleware
 
-app = FastAPI(title="Shastrarth AI Backend")
+app = FastAPI()
 
-app.include_router(auth_router)
+# Add middleware
+app.add_middleware(AuthMiddleware)
+
+# Include routes
+app.include_router(users.router)
+app.include_router(debates.router)
 
 @app.get("/")
-def home():
-    return {"message": "Welcome to Shastrarth AI API"}
+def root():
+    return {"message": "Shastrarth API running 🚀"}
