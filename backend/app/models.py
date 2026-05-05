@@ -1,5 +1,5 @@
 # backend/app/models.py
-
+from app.models import DebateRequest
 from sqlalchemy import Column, Integer, String
 from app.database import Base
 
