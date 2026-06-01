@@ -1,41 +1,13 @@
-<!-- index.html -->
 <!DOCTYPE html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Shastrarth AI</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body>
-
-<header>
-    <h1>Shastrarth AI</h1>
-    <p>Debate • Fact Check • Truth Powered by AI</p>
-</header>
-
-<section class="container">
-
-    <div class="box">
-        <h2>Enter Debate Topic</h2>
-        <input type="text" id="topic" placeholder="Example: Is AI good for education?">
-        <button onclick="startDebate()">Start Debate</button>
-    </div>
-
-    <div class="box">
-        <h2>Debate Output</h2>
-        <div id="debateResult">Waiting for topic...</div>
-    </div>
-
-    <div class="box">
-        <h2>Fact Check Claim</h2>
-        <input type="text" id="claim" placeholder="Enter any claim">
-        <button onclick="factCheck()">Check</button>
-        <div id="factResult"></div>
-    </div>
-
-</section>
-
-<script src="script.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 3 4 8 5-5 5 15H2L8 3z'/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shastrarth • AI-Powered Debates</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
 </html>

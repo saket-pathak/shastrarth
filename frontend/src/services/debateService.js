@@ -1,0 +1,23 @@
+import { request } from './api';
+
+export async function getDebates() {
+  return request('/debates');
+}
+
+export async function getDebate(id) {
+  return request(`/debates/${id}`);
+}
+
+export async function createDebate(title, description) {
+  return request('/debates', {
+    method: 'POST',
+    body: JSON.stringify({ title, description }),
+  });
+}
+
+export async function generateAIArgument(topic, stance) {
+  return request('/ai/generate', {
+    method: 'POST',
+    body: JSON.stringify({ topic, stance }),
+  });
+}

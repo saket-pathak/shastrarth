@@ -1,0 +1,26 @@
+# Node modules and build output
+node_modules/
+dist/
+build/
+.env
+.env.local
+
+# Python environment and cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Databases and local configuration
+*.db
+*.db-journal
+.sqlite
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
