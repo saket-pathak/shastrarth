@@ -6,12 +6,12 @@ export default function HeroSection() {
   return (
     <div className="glass-card" style={{
       padding: '60px 40px', textAlign: 'center', marginBottom: '40px',
-      position: 'relative', overflow: 'hidden', background: 'radial-gradient(circle at top right, rgba(99, 102, 241, 0.15), transparent)'
+      position: 'relative', overflow: 'hidden', background: 'radial-gradient(circle at top right, rgba(16, 185, 129, 0.12), transparent)'
     }}>
       <div style={{
         display: 'inline-flex', alignItems: 'center', gap: '8px',
-        padding: '6px 12px', borderRadius: '20px', backgroundColor: 'rgba(99, 102, 241, 0.15)',
-        color: '#818cf8', fontWeight: 600, fontSize: '0.85rem', marginBottom: '24px'
+        padding: '6px 12px', borderRadius: '20px', backgroundColor: 'rgba(16, 185, 129, 0.12)',
+        color: '#34d399', fontWeight: 600, fontSize: '0.85rem', marginBottom: '24px'
       }}>
         <Sparkles size={14} />
         AI-Powered Debate Platform

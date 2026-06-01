@@ -123,7 +123,7 @@ export default function DebateRoom({ debate, user }) {
           </div>
         </div>
 
-        <div className="glass-card" style={{ padding: '20px', background: 'radial-gradient(circle at bottom right, rgba(99, 102, 241, 0.1), transparent)' }}>
+        <div className="glass-card" style={{ padding: '20px', background: 'radial-gradient(circle at bottom right, rgba(16, 185, 129, 0.08), transparent)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: 'var(--color-primary)' }}>
             <Sparkles size={16} />
             <h4 style={{ fontWeight: 700 }}>AI Moderator Insights</h4>

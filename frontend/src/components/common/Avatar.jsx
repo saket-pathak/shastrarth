@@ -3,7 +3,7 @@ import React from 'react';
 export default function Avatar({ username, size = 40 }) {
   const initial = username ? username.charAt(0).toUpperCase() : '?';
   
-  const colors = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
+  const colors = ['#10b981', '#059669', '#34d399', '#065f46', '#14b8a6', '#0f766e'];
   const index = username ? username.charCodeAt(0) % colors.length : 0;
   const bgColor = colors[index];
 
