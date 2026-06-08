@@ -8,6 +8,66 @@ export default function ArgumentCard({ arg }) {
 
   const isPro = arg.stance === 'pro';
 
+  if (arg.isTyping) {
+    return (
+      <div className={`glass-card ${isPro ? 'pro-bubble' : 'con-bubble'}`} style={{
+        padding: '20px', display: 'flex', gap: '16px',
+        marginBottom: '16px', borderRadius: '12px',
+        opacity: 0.85
+      }}>
+        <style dangerouslySetInnerHTML={{__html: `
+          @keyframes pulse-dot {
+            0% { opacity: .3; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.1); }
+            100% { opacity: .3; transform: scale(0.9); }
+          }
+        `}} />
+        <div style={{
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center'
+        }}>
+          <Avatar username={arg.username || 'User'} size={42} />
+          <div style={{
+            position: 'absolute',
+            bottom: '-3px',
+            width: '10px',
+            height: '10px',
+            borderRadius: '50%',
+            backgroundColor: isPro ? 'var(--color-success)' : 'var(--color-danger)',
+            border: '2px solid var(--bg-primary)'
+          }} />
+        </div>
+
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>{arg.username || 'User'}</span>
+              <span style={{
+                fontSize: '0.7rem', fontWeight: 800, padding: '2px 8px', borderRadius: '6px',
+                backgroundColor: isPro ? 'rgba(16, 185, 129, 0.08)' : 'rgba(248, 113, 113, 0.08)',
+                color: isPro ? 'var(--color-accent)' : 'var(--color-danger)',
+                border: `1px solid ${isPro ? 'rgba(16, 185, 129, 0.2)' : 'rgba(248, 113, 113, 0.2)'}`,
+                textTransform: 'uppercase',
+                letterSpacing: '0.5px'
+              }}>
+                {arg.stance === 'pro' ? 'Support' : 'Oppose'}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', height: '24px' }}>
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginRight: '4px' }}>Thinking</span>
+            <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--color-accent)', animation: 'pulse-dot 1.4s infinite' }} />
+            <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--color-accent)', animation: 'pulse-dot 1.4s infinite 0.2s' }} />
+            <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--color-accent)', animation: 'pulse-dot 1.4s infinite 0.4s' }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const handleVote = (type) => {
     if (voted === type) {
       setVotes(prev => type === 'up' ? prev - 1 : prev + 1);

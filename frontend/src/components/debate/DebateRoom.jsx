@@ -25,20 +25,88 @@ export default function DebateRoom({ debate, user }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [scoringError, setScoringError] = useState('');
 
-  const handleSend = (e) => {
+  // Live Poll state
+  const [pollVotes, setPollVotes] = useState({ pro: 15, con: 12, undecided: 8 });
+  const [userVote, setUserVote] = useState(null);
+
+  // AI Sparring state
+  const [aiSparring, setAiSparring] = useState(false);
+
+  const handleVotePoll = (type) => {
+    setPollVotes(prev => {
+      const updated = { ...prev };
+      if (userVote) {
+        updated[userVote] = Math.max(0, updated[userVote] - 1);
+      }
+      updated[type] = updated[type] + 1;
+      return updated;
+    });
+    setUserVote(type);
+  };
+
+  const handleSend = async (e) => {
     e.preventDefault();
     if (!newArg.trim()) return;
 
+    const currentStance = stance;
     const argObj = {
-      id: argumentsList.length + 1,
+      id: Date.now(),
       debate_id: debate.id,
       content: newArg,
-      stance: stance,
+      stance: currentStance,
       username: user ? user.username : 'Anonymous'
     };
 
     setArgumentsList(prev => [...prev, argObj]);
     setNewArg('');
+
+    if (aiSparring) {
+      const oppositeStance = currentStance === 'pro' ? 'con' : 'pro';
+      const typingId = Date.now() + 1;
+
+      // Add typing indicator
+      setArgumentsList(prev => [
+        ...prev,
+        {
+          id: typingId,
+          debate_id: debate.id,
+          content: '',
+          stance: oppositeStance,
+          username: 'Socrates-Bot (AI)',
+          isTyping: true
+        }
+      ]);
+
+      // Call API and simulate minor delay
+      try {
+        const res = await request('/ai/generate', {
+          method: 'POST',
+          body: JSON.stringify({ topic: debate.title, stance: oppositeStance })
+        });
+        
+        // Simulating delay for natural typing feel
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        setArgumentsList(prev => {
+          return prev.map(arg => {
+            if (arg.id === typingId) {
+              return {
+                id: typingId,
+                debate_id: debate.id,
+                content: res.argument || `As Socrates-Bot, I challenge that. On ${debate.title}, we must consider the counter-perspective...`,
+                stance: oppositeStance,
+                username: 'Socrates-Bot (AI)'
+              };
+            }
+            return arg;
+          });
+        });
+      } catch (err) {
+        console.error("AI sparring counter-argument failed:", err);
+        // Remove typing card in case of error
+        setArgumentsList(prev => prev.filter(arg => arg.id !== typingId));
+      }
+    }
   };
 
   const triggerAiScore = async () => {
@@ -80,20 +148,73 @@ export default function DebateRoom({ debate, user }) {
     { username: 'Turing', stance: 'con' }
   ];
 
+  const totalVotes = pollVotes.pro + pollVotes.con + pollVotes.undecided;
+  const proPct = totalVotes > 0 ? (pollVotes.pro / totalVotes) * 100 : 33.33;
+  const conPct = totalVotes > 0 ? (pollVotes.con / totalVotes) * 100 : 33.33;
+  const undecidedPct = totalVotes > 0 ? (pollVotes.undecided / totalVotes) * 100 : 33.33;
+
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '30px', alignItems: 'start' }} className="fade-in">
-      <div>
-        {/* Header Panel */}
-        <div className="glass-card" style={{ 
-          padding: '32px', marginBottom: '28px', borderRadius: '16px',
-          background: 'radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 70%), var(--glass-bg)',
-          border: '1px solid rgba(16, 185, 129, 0.18)'
-        }}>
-          <h2 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '12px', letterSpacing: '-0.5px' }}>{debate.title}</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.6 }}>
-            {debate.description}
-          </p>
+    <div className="fade-in">
+      {/* Stance Bar Display */}
+      <div className="glass-card" style={{
+        padding: '18px 24px', marginBottom: '28px', borderRadius: '16px',
+        background: 'radial-gradient(circle at center bottom, rgba(16, 185, 129, 0.04), transparent 70%), var(--glass-bg)',
+        border: '1px solid var(--glass-border)',
+        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.2)'
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-success)', boxShadow: '0 0 8px var(--color-success)' }} />
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-success)' }}>
+              SUPPORT (PRO): {Math.round(proPct)}% ({pollVotes.pro})
+            </span>
+          </div>
+          <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+            UNDECIDED: {Math.round(undecidedPct)}% ({pollVotes.undecided})
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-danger)' }}>
+              OPPOSE (CON): {Math.round(conPct)}% ({pollVotes.con})
+            </span>
+            <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--color-danger)', boxShadow: '0 0 8px var(--color-danger)' }} />
+          </div>
         </div>
+        
+        <svg width="100%" height="18" style={{ borderRadius: '9px', overflow: 'hidden' }}>
+          <rect x="0" y="0" width={`${proPct}%`} height="100%" fill="url(#proStanceGrad)" style={{ transition: 'width 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }} />
+          <rect x={`${proPct}%`} y="0" width={`${undecidedPct}%`} height="100%" fill="url(#undecidedStanceGrad)" style={{ transition: 'x 0.6s cubic-bezier(0.4, 0, 0.2, 1), width 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }} />
+          <rect x={`${proPct + undecidedPct}%`} y="0" width={`${conPct}%`} height="100%" fill="url(#conStanceGrad)" style={{ transition: 'x 0.6s cubic-bezier(0.4, 0, 0.2, 1), width 0.6s cubic-bezier(0.4, 0, 0.2, 1)' }} />
+          
+          <defs>
+            <linearGradient id="proStanceGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#047857" />
+              <stop offset="100%" stopColor="#10b981" />
+            </linearGradient>
+            <linearGradient id="undecidedStanceGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#374151" />
+              <stop offset="100%" stopColor="#4b5563" />
+            </linearGradient>
+            <linearGradient id="conStanceGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#f87171" />
+              <stop offset="100%" stopColor="#b91c1c" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '30px', alignItems: 'start' }}>
+        <div>
+          {/* Header Panel */}
+          <div className="glass-card" style={{ 
+            padding: '32px', marginBottom: '28px', borderRadius: '16px',
+            background: 'radial-gradient(circle at top right, rgba(16, 185, 129, 0.08), transparent 70%), var(--glass-bg)',
+            border: '1px solid rgba(16, 185, 129, 0.18)'
+          }}>
+            <h2 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '12px', letterSpacing: '-0.5px' }}>{debate.title}</h2>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.6 }}>
+              {debate.description}
+            </p>
+          </div>
 
         {/* Arguments list */}
         <div style={{ marginBottom: '28px' }}>
@@ -195,12 +316,147 @@ export default function DebateRoom({ debate, user }) {
               <Send size={20} />
             </Button>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Sparkles size={16} color="var(--color-accent)" style={{ fill: aiSparring ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Practice Mode: Spar with Socrates-Bot</span>
+            </div>
+            
+            <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+              <input 
+                type="checkbox" 
+                checked={aiSparring} 
+                onChange={(e) => setAiSparring(e.target.checked)} 
+                style={{ opacity: 0, width: 0, height: 0 }} 
+              />
+              <span style={{
+                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                backgroundColor: aiSparring ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
+                transition: '.4s', borderRadius: '34px',
+                boxShadow: aiSparring ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+              }} />
+              <span style={{
+                position: 'absolute', content: '""', height: '16px', width: '16px',
+                left: aiSparring ? '24px' : '3px', bottom: '3px',
+                backgroundColor: aiSparring ? '#030604' : '#f4f6f5',
+                transition: '.4s', borderRadius: '50%'
+              }} />
+            </label>
+          </div>
         </form>
       </div>
 
       {/* Sidebar options */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
         <Timer initialSeconds={60} />
+
+        {/* Live Audience Poll Card */}
+        <div className="glass-card" style={{ 
+          padding: '24px', borderRadius: '16px',
+          background: 'radial-gradient(circle at top right, rgba(16, 185, 129, 0.04), transparent 70%), var(--glass-bg)',
+          border: '1px solid var(--glass-border)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+            <Users size={18} color="var(--color-accent)" />
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>Live Audience Poll</h3>
+          </div>
+          
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={() => handleVotePoll('pro')}
+              style={{
+                width: '100%', padding: '12px 14px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                backgroundColor: userVote === 'pro' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255,255,255,0.02)',
+                borderColor: userVote === 'pro' ? 'var(--color-success)' : 'var(--glass-border)',
+                color: userVote === 'pro' ? 'var(--color-success)' : 'var(--text-secondary)',
+                fontWeight: userVote === 'pro' ? 800 : 500,
+                textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                transition: 'all 0.25s ease'
+              }}
+              onMouseEnter={(e) => {
+                if (userVote !== 'pro') {
+                  e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.05)';
+                  e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (userVote !== 'pro') {
+                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
+                  e.currentTarget.style.borderColor = 'var(--glass-border)';
+                }
+              }}
+            >
+              <span>Support (Pro)</span>
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'rgba(16, 185, 129, 0.1)' }}>
+                {pollVotes.pro}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleVotePoll('con')}
+              style={{
+                width: '100%', padding: '12px 14px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                backgroundColor: userVote === 'con' ? 'rgba(248, 113, 113, 0.12)' : 'rgba(255,255,255,0.02)',
+                borderColor: userVote === 'con' ? 'var(--color-danger)' : 'var(--glass-border)',
+                color: userVote === 'con' ? 'var(--color-danger)' : 'var(--text-secondary)',
+                fontWeight: userVote === 'con' ? 800 : 500,
+                textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                transition: 'all 0.25s ease'
+              }}
+              onMouseEnter={(e) => {
+                if (userVote !== 'con') {
+                  e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.05)';
+                  e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.25)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (userVote !== 'con') {
+                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
+                  e.currentTarget.style.borderColor = 'var(--glass-border)';
+                }
+              }}
+            >
+              <span>Oppose (Con)</span>
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'rgba(248, 113, 113, 0.1)' }}>
+                {pollVotes.con}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleVotePoll('undecided')}
+              style={{
+                width: '100%', padding: '12px 14px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                backgroundColor: userVote === 'undecided' ? 'rgba(156, 163, 175, 0.12)' : 'rgba(255,255,255,0.02)',
+                borderColor: userVote === 'undecided' ? 'var(--text-muted)' : 'var(--glass-border)',
+                color: userVote === 'undecided' ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontWeight: userVote === 'undecided' ? 800 : 500,
+                textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                transition: 'all 0.25s ease'
+              }}
+              onMouseEnter={(e) => {
+                if (userVote !== 'undecided') {
+                  e.currentTarget.style.backgroundColor = 'rgba(156, 163, 175, 0.05)';
+                  e.currentTarget.style.borderColor = 'rgba(156, 163, 175, 0.25)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (userVote !== 'undecided') {
+                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
+                  e.currentTarget.style.borderColor = 'var(--glass-border)';
+                }
+              }}
+            >
+              <span>Undecided</span>
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'rgba(156, 163, 175, 0.1)' }}>
+                {pollVotes.undecided}
+              </span>
+            </button>
+          </div>
+        </div>
 
         <div className="glass-card" style={{ padding: '24px', borderRadius: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '18px' }}>
@@ -410,5 +666,6 @@ export default function DebateRoom({ debate, user }) {
         )}
       </Modal>
     </div>
+  </div>
   );
 }
