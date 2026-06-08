@@ -77,10 +77,25 @@ export default function AiGeneratePage() {
                 type="button"
                 onClick={() => setStance('pro')}
                 style={{
-                  flex: 1, padding: '10px', borderRadius: '6px', border: 'none', cursor: 'pointer',
-                  backgroundColor: stance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.1)',
-                  color: stance === 'pro' ? 'white' : 'var(--color-success)',
-                  fontWeight: 700, transition: 'all 0.2s'
+                  flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                  backgroundColor: stance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.04)',
+                  borderColor: stance === 'pro' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(16, 185, 129, 0.15)',
+                  color: stance === 'pro' ? '#030604' : 'var(--color-success)',
+                  fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
+                  letterSpacing: '0.5px',
+                  boxShadow: stance === 'pro' ? '0 4px 12px rgba(16, 185, 129, 0.2)' : 'none'
+                }}
+                onMouseEnter={(e) => {
+                  if (stance !== 'pro') {
+                    e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.08)';
+                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (stance !== 'pro') {
+                    e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.04)';
+                    e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.15)';
+                  }
                 }}
               >
                 PRO (Support)
@@ -89,10 +104,25 @@ export default function AiGeneratePage() {
                 type="button"
                 onClick={() => setStance('con')}
                 style={{
-                  flex: 1, padding: '10px', borderRadius: '6px', border: 'none', cursor: 'pointer',
-                  backgroundColor: stance === 'con' ? 'var(--color-danger)' : 'rgba(239, 68, 68, 0.1)',
-                  color: stance === 'con' ? 'white' : 'var(--color-danger)',
-                  fontWeight: 700, transition: 'all 0.2s'
+                  flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                  backgroundColor: stance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.04)',
+                  borderColor: stance === 'con' ? 'rgba(248, 113, 113, 0.4)' : 'rgba(248, 113, 113, 0.15)',
+                  color: stance === 'con' ? '#030604' : 'var(--color-danger)',
+                  fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
+                  letterSpacing: '0.5px',
+                  boxShadow: stance === 'con' ? '0 4px 12px rgba(248, 113, 113, 0.2)' : 'none'
+                }}
+                onMouseEnter={(e) => {
+                  if (stance !== 'con') {
+                    e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.08)';
+                    e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.25)';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (stance !== 'con') {
+                    e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.04)';
+                    e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.15)';
+                  }
                 }}
               >
                 CON (Oppose)
@@ -134,9 +164,18 @@ export default function AiGeneratePage() {
               value={argA}
               onChange={e => setArgA(e.target.value)}
               style={{
-                width: '100%', padding: '10px 14px', background: 'rgba(0,0,0,0.15)',
-                border: '1px solid var(--glass-border)', borderRadius: '6px',
-                color: 'white', fontSize: '0.9rem', fontFamily: 'inherit', resize: 'none', height: '60px', outline: 'none'
+                width: '100%', padding: '12px 16px', background: 'rgba(7, 11, 8, 0.6)',
+                border: '1px solid var(--glass-border)', borderRadius: '8px',
+                color: 'white', fontSize: '0.9rem', fontFamily: 'inherit', resize: 'none', height: '80px', outline: 'none',
+                transition: 'all 0.25s ease'
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = 'var(--color-success)';
+                e.currentTarget.style.boxShadow = '0 0 15px rgba(16, 185, 129, 0.15)';
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = 'var(--glass-border)';
+                e.currentTarget.style.boxShadow = 'none';
               }}
               required
             />
@@ -149,9 +188,18 @@ export default function AiGeneratePage() {
               value={argB}
               onChange={e => setArgB(e.target.value)}
               style={{
-                width: '100%', padding: '10px 14px', background: 'rgba(0,0,0,0.15)',
-                border: '1px solid var(--glass-border)', borderRadius: '6px',
-                color: 'white', fontSize: '0.9rem', fontFamily: 'inherit', resize: 'none', height: '60px', outline: 'none'
+                width: '100%', padding: '12px 16px', background: 'rgba(7, 11, 8, 0.6)',
+                border: '1px solid var(--glass-border)', borderRadius: '8px',
+                color: 'white', fontSize: '0.9rem', fontFamily: 'inherit', resize: 'none', height: '80px', outline: 'none',
+                transition: 'all 0.25s ease'
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = 'var(--color-danger)';
+                e.currentTarget.style.boxShadow = '0 0 15px rgba(248, 113, 113, 0.15)';
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = 'var(--glass-border)';
+                e.currentTarget.style.boxShadow = 'none';
               }}
               required
             />

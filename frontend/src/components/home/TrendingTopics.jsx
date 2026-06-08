@@ -22,11 +22,20 @@ export default function TrendingTopics() {
             key={trend.id} 
             to={`/debates/${trend.id}`} 
             style={{ 
-              display: 'block', padding: '10px', borderRadius: '6px', 
-              transition: 'background 0.2s', border: '1px solid transparent'
+              display: 'block', padding: '10px 14px', borderRadius: '8px', 
+              transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)', border: '1px solid transparent',
+              background: 'rgba(255,255,255,0.01)'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.03)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.04)';
+              e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.15)';
+              e.currentTarget.style.paddingLeft = '18px';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.01)';
+              e.currentTarget.style.borderColor = 'transparent';
+              e.currentTarget.style.paddingLeft = '14px';
+            }}
           >
             <h4 style={{ fontSize: '0.9rem', fontWeight: 600, marginBottom: '6px', lineHeight: 1.3 }}>
               {trend.title}
