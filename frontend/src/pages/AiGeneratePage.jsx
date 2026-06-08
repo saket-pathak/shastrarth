@@ -4,6 +4,8 @@ import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import { Brain, Sparkles, Send } from 'lucide-react';
 import { request } from '../services/api';
+import { DonutChart, RadarChart } from '../components/common/Charts';
+
 
 export default function AiGeneratePage() {
   const [topic, setTopic] = useState('');
@@ -280,7 +282,63 @@ export default function AiGeneratePage() {
                 </div>
               </div>
 
+              {/* Visual Charts section */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gap: '20px',
+                background: 'rgba(255,255,255,0.01)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '10px',
+                padding: '16px',
+                alignItems: 'center'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <DonutChart
+                    size={140}
+                    strokeWidth={10}
+                    title={`${Math.round((evaluation.pro_scores?.total / ((evaluation.pro_scores?.total + evaluation.con_scores?.total) || 1)) * 100)}%`}
+                    valueSub="Pro Share"
+                    segments={[
+                      { label: 'Pro', value: evaluation.pro_scores?.total || 0, color: 'var(--color-success)' },
+                      { label: 'Con', value: evaluation.con_scores?.total || 0, color: 'var(--color-danger)' }
+                    ]}
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                  <RadarChart
+                    size={170}
+                    categories={['logic', 'evidence', 'clarity', 'persuasion']}
+                    series={[
+                      {
+                        key: 'pro',
+                        label: 'Pro',
+                        color: 'var(--color-success)',
+                        values: [
+                          evaluation.pro_scores?.logic || 0,
+                          evaluation.pro_scores?.evidence || 0,
+                          evaluation.pro_scores?.clarity || 0,
+                          evaluation.pro_scores?.persuasiveness || 0
+                        ]
+                      },
+                      {
+                        key: 'con',
+                        label: 'Con',
+                        color: 'var(--color-danger)',
+                        values: [
+                          evaluation.con_scores?.logic || 0,
+                          evaluation.con_scores?.evidence || 0,
+                          evaluation.con_scores?.clarity || 0,
+                          evaluation.con_scores?.persuasiveness || 0
+                        ]
+                      }
+                    ]}
+                  />
+                </div>
+              </div>
+
               {/* Category breakdown */}
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--glass-border)', borderRadius: '10px', padding: '16px' }}>
                 <h4 style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '6px', marginBottom: '4px' }}>
                   CRITERIA SCORECARD

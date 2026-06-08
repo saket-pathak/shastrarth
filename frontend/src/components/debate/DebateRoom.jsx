@@ -6,6 +6,8 @@ import Button from '../common/Button';
 import Modal from '../common/Modal';
 import { Send, Users, Sparkles } from 'lucide-react';
 import { request } from '../../services/api';
+import { DonutChart, RadarChart } from '../common/Charts';
+
 
 export default function DebateRoom({ debate, user }) {
   const [argumentsList, setArgumentsList] = useState([
@@ -312,7 +314,63 @@ export default function DebateRoom({ debate, user }) {
               </div>
             </div>
 
+            {/* Visual Charts section */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: '16px',
+              background: 'rgba(255,255,255,0.01)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '8px',
+              padding: '12px',
+              alignItems: 'center'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <DonutChart
+                  size={120}
+                  strokeWidth={8}
+                  title={`${Math.round((scoringResult.pro_scores?.total / ((scoringResult.pro_scores?.total + scoringResult.con_scores?.total) || 1)) * 100)}%`}
+                  valueSub="Pro Share"
+                  segments={[
+                    { label: 'Pro', value: scoringResult.pro_scores?.total || 0, color: 'var(--color-success)' },
+                    { label: 'Con', value: scoringResult.con_scores?.total || 0, color: 'var(--color-danger)' }
+                  ]}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <RadarChart
+                  size={150}
+                  categories={['logic', 'evidence', 'clarity', 'persuasion']}
+                  series={[
+                    {
+                      key: 'pro',
+                      label: 'Pro',
+                      color: 'var(--color-success)',
+                      values: [
+                        scoringResult.pro_scores?.logic || 0,
+                        scoringResult.pro_scores?.evidence || 0,
+                        scoringResult.pro_scores?.clarity || 0,
+                        scoringResult.pro_scores?.persuasiveness || 0
+                      ]
+                    },
+                    {
+                      key: 'con',
+                      label: 'Con',
+                      color: 'var(--color-danger)',
+                      values: [
+                        scoringResult.con_scores?.logic || 0,
+                        scoringResult.con_scores?.evidence || 0,
+                        scoringResult.con_scores?.clarity || 0,
+                        scoringResult.con_scores?.persuasiveness || 0
+                      ]
+                    }
+                  ]}
+                />
+              </div>
+            </div>
+
             {/* Category breakdown */}
+
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--glass-border)', borderRadius: '8px', padding: '12px' }}>
               {['logic', 'evidence', 'clarity', 'persuasiveness'].map(cat => {
                 const proVal = scoringResult.pro_scores?.[cat] || 0;
