@@ -24,6 +24,25 @@ export default function Navbar({ user, onLogout }) {
   const [suggestion, setSuggestion] = useState('');
   const [suggestLoading, setSuggestLoading] = useState(false);
 
+  // Hover state for navigation links
+  const [hoveredLink, setHoveredLink] = useState(null);
+
+  const navLinkStyle = (isActive, isHovered) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '8px 16px',
+    borderRadius: '8px',
+    fontWeight: 600,
+    fontSize: '0.9rem',
+    color: isActive ? 'var(--color-accent)' : isHovered ? 'var(--text-primary)' : 'var(--text-secondary)',
+    background: isActive ? 'rgba(16, 185, 129, 0.12)' : isHovered ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
+    border: '1px solid',
+    borderColor: isActive ? 'rgba(16, 185, 129, 0.35)' : isHovered ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
+    boxShadow: isActive ? '0 0 12px rgba(16, 185, 129, 0.1)' : 'none',
+    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+  });
+
   const links = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/topics', label: 'Debate Rooms', icon: Users },
@@ -64,7 +83,7 @@ export default function Navbar({ user, onLogout }) {
     <>
       <nav className="glass-card" style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        padding: '12px 32px', borderRadius: '0', borderBottom: '1px solid var(--glass-border)',
+        padding: '14px 32px', borderRadius: '0', borderBottom: '1px solid var(--glass-border)',
         position: 'sticky', top: 0, zIndex: 100
       }}>
         <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -72,7 +91,7 @@ export default function Navbar({ user, onLogout }) {
             backgroundColor: 'var(--color-primary)', width: '36px', height: '36px',
             borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center'
           }}>
-            <MessageSquare size={20} color="#040705" style={{ strokeWidth: 3 }} />
+            <MessageSquare size={20} color="#030604" style={{ strokeWidth: 3 }} />
           </div>
           <span style={{ fontSize: '1.4rem', fontWeight: 800, letterSpacing: '0.5px' }} className="gradient-text">
             Shastrarth
@@ -81,19 +100,15 @@ export default function Navbar({ user, onLogout }) {
 
         {/* Horizontal Nav Links & Action Buttons */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          {links.map((link) => {
+          {links.map((link, idx) => {
             const Icon = link.icon;
             return (
               <NavLink
                 key={link.to}
                 to={link.to}
-                style={({ isActive }) => ({
-                  display: 'flex', alignItems: 'center', gap: '8px',
-                  padding: '8px 16px', borderRadius: '6px', fontWeight: 600,
-                  fontSize: '0.9rem', color: isActive ? 'var(--bg-primary)' : 'var(--text-secondary)',
-                  background: isActive ? 'var(--color-primary)' : 'transparent',
-                  transition: 'all 0.2s'
-                })}
+                onMouseEnter={() => setHoveredLink(idx)}
+                onMouseLeave={() => setHoveredLink(null)}
+                style={({ isActive }) => navLinkStyle(isActive, hoveredLink === idx)}
               >
                 <Icon size={16} />
                 {link.label}
@@ -105,15 +120,23 @@ export default function Navbar({ user, onLogout }) {
             onClick={() => setIsJoinOpen(true)}
             style={{
               display: 'flex', alignItems: 'center', gap: '6px',
-              padding: '8px 12px', borderRadius: '6px', fontWeight: 600,
-              fontSize: '0.85rem', color: 'var(--color-primary)',
-              background: 'transparent', border: '1px solid rgba(16, 185, 129, 0.3)',
-              cursor: 'pointer', marginLeft: '12px', transition: 'all 0.2s'
+              padding: '8px 14px', borderRadius: '8px', fontWeight: 600,
+              fontSize: '0.85rem', color: '#030604',
+              background: 'linear-gradient(135deg, var(--color-accent) 0%, var(--color-primary) 100%)',
+              border: '1px solid rgba(52, 211, 153, 0.4)',
+              boxShadow: '0 4px 12px rgba(16, 185, 129, 0.2)',
+              cursor: 'pointer', marginLeft: '16px', transition: 'all 0.25s ease'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.08)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'translateY(-1px)';
+              e.currentTarget.style.boxShadow = '0 6px 16px rgba(16, 185, 129, 0.4), 0 0 12px rgba(52, 211, 153, 0.3)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'none';
+              e.currentTarget.style.boxShadow = '0 4px 12px rgba(16, 185, 129, 0.2)';
+            }}
           >
-            <Sparkles size={14} />
+            <Sparkles size={14} style={{ strokeWidth: 2.5 }} />
             Join Community
           </button>
 
@@ -121,13 +144,23 @@ export default function Navbar({ user, onLogout }) {
             onClick={() => setIsCreateOpen(true)}
             style={{
               display: 'flex', alignItems: 'center', gap: '6px',
-              padding: '8px 12px', borderRadius: '6px', fontWeight: 600,
+              padding: '8px 14px', borderRadius: '8px', fontWeight: 600,
               fontSize: '0.85rem', color: 'var(--text-secondary)',
-              background: 'transparent', border: '1px solid var(--glass-border)',
-              cursor: 'pointer', transition: 'all 0.2s'
+              background: 'rgba(7, 11, 8, 0.6)', border: '1px solid var(--glass-border)',
+              cursor: 'pointer', transition: 'all 0.25s ease'
             }}
-            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.03)'}
-            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = 'var(--text-primary)';
+              e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+              e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.06)';
+              e.currentTarget.style.boxShadow = '0 0 12px rgba(16, 185, 129, 0.1)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = 'var(--text-secondary)';
+              e.currentTarget.style.borderColor = 'var(--glass-border)';
+              e.currentTarget.style.backgroundColor = 'rgba(7, 11, 8, 0.6)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
           >
             <Plus size={14} />
             Create Community

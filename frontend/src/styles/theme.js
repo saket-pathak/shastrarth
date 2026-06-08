@@ -4,18 +4,18 @@ export const theme = {
     primaryHover: '#059669',
     accent: '#34d399',
     success: '#10b981',
-    danger: '#ef4444',
-    warning: '#f59e0b',
-    background: '#040705',
-    surface: '#090e0b',
-    border: 'rgba(16, 185, 129, 0.1)',
+    danger: '#f87171',
+    warning: '#fbbf24',
+    background: '#030604',
+    surface: '#070b08',
+    border: 'rgba(16, 185, 129, 0.12)',
   },
   fonts: {
     main: "'Outfit', sans-serif",
   },
   radius: {
-    sm: '6px',
-    md: '12px',
-    lg: '18px',
+    sm: '8px',
+    md: '14px',
+    lg: '20px',
   }
 };
