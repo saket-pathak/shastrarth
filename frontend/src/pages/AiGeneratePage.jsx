@@ -13,7 +13,7 @@ export default function AiGeneratePage() {
 
   const [argA, setArgA] = useState('');
   const [argB, setArgB] = useState('');
-  const [evaluation, setEvaluation] = useState('');
+  const [evaluation, setEvaluation] = useState(null);
   const [evalLoading, setEvalLoading] = useState(false);
 
   const handleGenerate = async (e) => {
@@ -35,7 +35,7 @@ export default function AiGeneratePage() {
     e.preventDefault();
     if (!argA.trim() || !argB.trim()) return;
     setEvalLoading(true);
-    setEvaluation('');
+    setEvaluation(null);
     try {
       const res = await request('/ai/evaluate', {
         method: 'POST',
@@ -43,7 +43,10 @@ export default function AiGeneratePage() {
       });
       setEvaluation(res.evaluation);
     } catch (err) {
-      setEvaluation('Evaluation failed. Tie between Argument A and Argument B due to sound logic.');
+      setEvaluation({
+        error: true,
+        message: 'Evaluation failed. Please try again.'
+      });
     } finally {
       setEvalLoading(false);
     }
@@ -60,7 +63,7 @@ export default function AiGeneratePage() {
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
           Select a topic and stance to let GPT-4 generate a logic-backed debating argument.
         </p>
-
+ 
         <form onSubmit={handleGenerate} style={{ marginBottom: '24px' }}>
           <Input 
             label="Debate Topic" 
@@ -69,7 +72,7 @@ export default function AiGeneratePage() {
             onChange={e => setTopic(e.target.value)} 
             required 
           />
-
+ 
           <div style={{ marginBottom: '20px' }}>
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Stance</label>
             <div style={{ display: 'flex', gap: '12px' }}>
@@ -129,12 +132,12 @@ export default function AiGeneratePage() {
               </button>
             </div>
           </div>
-
+ 
           <Button type="submit" disabled={loading} style={{ width: '100%' }}>
             {loading ? 'Thinking...' : 'Generate Argument'}
           </Button>
         </form>
-
+ 
         {argument && (
           <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--glass-border)', borderRadius: '8px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-accent)', marginBottom: '8px', fontSize: '0.85rem', fontWeight: 700 }}>
@@ -145,7 +148,7 @@ export default function AiGeneratePage() {
           </div>
         )}
       </div>
-
+ 
       {/* Argument evaluator */}
       <div className="glass-card" style={{ padding: '30px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', color: 'var(--color-accent)' }}>
@@ -155,7 +158,7 @@ export default function AiGeneratePage() {
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '24px' }}>
           Compare two conflicting arguments. The AI moderator will judge based on logic, evidence, and clarity.
         </p>
-
+ 
         <form onSubmit={handleEvaluate}>
           <div style={{ marginBottom: '16px' }}>
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Argument A (e.g. Pro)</label>
@@ -180,7 +183,7 @@ export default function AiGeneratePage() {
               required
             />
           </div>
-
+ 
           <div style={{ marginBottom: '20px' }}>
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}>Argument B (e.g. Con)</label>
             <textarea
@@ -204,17 +207,132 @@ export default function AiGeneratePage() {
               required
             />
           </div>
-
+ 
           <Button type="submit" disabled={evalLoading} style={{ width: '100%', marginBottom: '24px' }}>
             {evalLoading ? 'Evaluating...' : 'Evaluate Arguments'}
           </Button>
         </form>
-
-        {evaluation && (
+ 
+        {evaluation && (evaluation.error || typeof evaluation === 'string') ? (
           <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--glass-border)', borderRadius: '8px' }}>
             <h4 style={{ color: 'var(--color-warning)', marginBottom: '8px', fontSize: '0.85rem', fontWeight: 700 }}>EVALUATION REPORT</h4>
-            <p style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>{evaluation}</p>
+            <p style={{ fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+              {evaluation.error ? evaluation.message : evaluation}
+            </p>
           </div>
+        ) : (
+          evaluation && (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '20px',
+              marginTop: '12px',
+              animation: 'fadeIn 0.3s ease-out'
+            }}>
+              {/* Winner banner */}
+              <div style={{
+                padding: '16px',
+                borderRadius: '8px',
+                textAlign: 'center',
+                fontWeight: 800,
+                fontSize: '1.1rem',
+                letterSpacing: '0.5px',
+                textTransform: 'uppercase',
+                backgroundColor: 
+                  evaluation.winner === 'pro' 
+                    ? 'rgba(16, 185, 129, 0.15)' 
+                    : evaluation.winner === 'con' 
+                      ? 'rgba(248, 113, 113, 0.15)' 
+                      : 'rgba(251, 191, 36, 0.15)',
+                border: 
+                  evaluation.winner === 'pro' 
+                    ? '1px solid rgba(16, 185, 129, 0.3)' 
+                    : evaluation.winner === 'con' 
+                      ? '1px solid rgba(248, 113, 113, 0.3)' 
+                      : '1px solid rgba(251, 191, 36, 0.3)',
+                color: 
+                  evaluation.winner === 'pro' 
+                    ? 'var(--color-success)' 
+                    : evaluation.winner === 'con' 
+                      ? 'var(--color-danger)' 
+                      : 'var(--color-warning)',
+                boxShadow: 'var(--shadow-sm)'
+              }}>
+                {evaluation.winner === 'pro' && '🏆 Pro Side Wins!'}
+                {evaluation.winner === 'con' && '🏆 Con Side Wins!'}
+                {evaluation.winner === 'tie' && '🤝 It\'s a Tie!'}
+              </div>
+
+              {/* Total score comparison */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 10px' }}>
+                <div style={{ textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>PRO TOTAL</span>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--color-success)' }}>
+                    {evaluation.pro_scores?.total}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/40</span>
+                  </div>
+                </div>
+                <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--text-muted)' }}>VS</div>
+                <div style={{ textAlign: 'center' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>CON TOTAL</span>
+                  <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--color-danger)' }}>
+                    {evaluation.con_scores?.total}<span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/40</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Category breakdown */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--glass-border)', borderRadius: '10px', padding: '16px' }}>
+                <h4 style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '6px', marginBottom: '4px' }}>
+                  CRITERIA SCORECARD
+                </h4>
+                
+                {['logic', 'evidence', 'clarity', 'persuasiveness'].map(cat => {
+                  const proVal = evaluation.pro_scores?.[cat] || 0;
+                  const conVal = evaluation.con_scores?.[cat] || 0;
+                  return (
+                    <div key={cat} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 600, textTransform: 'capitalize' }}>
+                        <span style={{ color: 'var(--color-success)' }}>{proVal}/10</span>
+                        <span style={{ color: 'var(--text-primary)', letterSpacing: '0.5px' }}>{cat}</span>
+                        <span style={{ color: 'var(--color-danger)' }}>{conVal}/10</span>
+                      </div>
+                      {/* Double progress bar */}
+                      <div style={{ display: 'flex', gap: '4px', height: '6px', backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden' }}>
+                        {/* Pro bar (left side, right aligned) */}
+                        <div style={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
+                          <div style={{ 
+                            width: `${proVal * 10}%`, 
+                            height: '100%', 
+                            backgroundColor: 'var(--color-success)', 
+                            borderRadius: '3px 0 0 3px',
+                            transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)' 
+                          }} />
+                        </div>
+                        {/* Divider */}
+                        <div style={{ width: '2px', backgroundColor: 'rgba(255,255,255,0.1)' }} />
+                        {/* Con bar (right side, left aligned) */}
+                        <div style={{ flex: 1 }}>
+                          <div style={{ 
+                            width: `${conVal * 10}%`, 
+                            height: '100%', 
+                            backgroundColor: 'var(--color-danger)', 
+                            borderRadius: '0 3px 3px 0',
+                            transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
+                          }} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Verdict details */}
+              <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--glass-border)', borderRadius: '8px' }}>
+                <h4 style={{ color: 'var(--color-warning)', marginBottom: '8px', fontSize: '0.85rem', fontWeight: 700, letterSpacing: '0.5px' }}>JUDGE'S DETAILED REASONING</h4>
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>{evaluation.reasoning}</p>
+              </div>
+            </div>
+          )
         )}
       </div>
     </div>
