@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MessageSquare, Users, Bookmark } from 'lucide-react';
 import useDebate from '../../hooks/useDebate';
@@ -21,9 +21,12 @@ const getCategory = (title = '') => {
 };
 
 export default function TopicCard({ debate }) {
-  const { watchLaterIds, toggleWatchLater } = useDebate();
+  const { playlists, createPlaylist, toggleDebateInPlaylist } = useDebate();
+  const [showPlaylists, setShowPlaylists] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+
   const cat = getCategory(debate.title);
-  const isBookmarked = watchLaterIds.includes(Number(debate.id));
+  const isBookmarked = playlists.some(p => p.debateIds.includes(Number(debate.id)));
   
   return (
     <div className="glass-card" style={{
@@ -31,7 +34,8 @@ export default function TopicCard({ debate }) {
       justifyContent: 'space-between', minHeight: '220px',
       transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       border: '1px solid var(--glass-border)',
-      cursor: 'pointer'
+      cursor: 'pointer',
+      position: 'relative'
     }}
     onMouseEnter={(e) => {
       e.currentTarget.style.transform = 'translateY(-6px)';
@@ -44,6 +48,24 @@ export default function TopicCard({ debate }) {
       e.currentTarget.style.borderColor = 'var(--glass-border)';
     }}
     >
+      {showPlaylists && (
+        <div 
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowPlaylists(false);
+          }}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 998,
+            cursor: 'default'
+          }}
+        />
+      )}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <span style={{
@@ -53,25 +75,147 @@ export default function TopicCard({ debate }) {
           }}>
             {cat.name}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', position: 'relative' }}>
             <button
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                toggleWatchLater(debate.id);
+                setShowPlaylists(!showPlaylists);
               }}
               style={{
                 background: 'none', border: 'none', cursor: 'pointer',
                 color: isBookmarked ? 'var(--color-accent)' : 'var(--text-muted)',
                 padding: '4px', display: 'flex', alignItems: 'center',
-                transition: 'all 0.2s', borderRadius: '4px'
+                transition: 'all 0.2s', borderRadius: '4px',
+                position: 'relative',
+                zIndex: 999
               }}
               onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-accent)'}
               onMouseLeave={(e) => e.currentTarget.style.color = isBookmarked ? 'var(--color-accent)' : 'var(--text-muted)'}
-              title={isBookmarked ? "Remove from Watch Later" : "Watch Later"}
+              title="Save to Playlist"
             >
               <Bookmark size={16} style={{ fill: isBookmarked ? 'var(--color-accent)' : 'none' }} />
             </button>
+
+            {showPlaylists && (
+              <div 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                }}
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  right: 0,
+                  marginTop: '8px',
+                  width: '220px',
+                  backgroundColor: 'rgba(7, 11, 8, 0.95)',
+                  backdropFilter: 'blur(16px)',
+                  WebkitBackdropFilter: 'blur(16px)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  boxShadow: 'var(--shadow-lg), 0 0 15px rgba(16, 185, 129, 0.1)',
+                  zIndex: 999,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                  cursor: 'default'
+                }}
+              >
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '6px' }}>
+                  Save to Playlist
+                </div>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '120px', overflowY: 'auto', paddingRight: '4px' }}>
+                  {playlists.map(playlist => {
+                    const checked = playlist.debateIds.includes(Number(debate.id));
+                    return (
+                      <label 
+                        key={playlist.id} 
+                        style={{ 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          gap: '8px', 
+                          fontSize: '0.85rem', 
+                          color: 'var(--text-primary)', 
+                          cursor: 'pointer',
+                          userSelect: 'none'
+                        }}
+                      >
+                        <input 
+                          type="checkbox" 
+                          checked={checked}
+                          onChange={() => toggleDebateInPlaylist(playlist.id, debate.id)}
+                          style={{
+                            accentColor: 'var(--color-primary)',
+                            width: '14px',
+                            height: '14px',
+                            cursor: 'pointer'
+                          }}
+                        />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {playlist.name}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newPlaylistName.trim()) return;
+                    const created = createPlaylist(newPlaylistName);
+                    if (created) {
+                      toggleDebateInPlaylist(created.id, debate.id);
+                      setNewPlaylistName('');
+                    }
+                  }}
+                  style={{ 
+                    display: 'flex', 
+                    gap: '6px', 
+                    borderTop: '1px solid rgba(255,255,255,0.06)', 
+                    paddingTop: '8px',
+                    marginTop: '2px'
+                  }}
+                >
+                  <input 
+                    type="text" 
+                    placeholder="New playlist..." 
+                    value={newPlaylistName}
+                    onChange={(e) => setNewPlaylistName(e.target.value)}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      flex: 1,
+                      padding: '4px 8px',
+                      fontSize: '0.75rem',
+                      background: 'rgba(255,255,255,0.03)',
+                      border: '1px solid var(--glass-border)',
+                      borderRadius: '4px',
+                      color: 'var(--text-primary)',
+                      outline: 'none'
+                    }}
+                  />
+                  <button 
+                    type="submit"
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      background: 'var(--color-primary)',
+                      color: '#030604',
+                      border: 'none',
+                      borderRadius: '4px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Create
+                  </button>
+                </form>
+              </div>
+            )}
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600 }}>
               <div className="pulse-green" style={{
                 width: '6px', height: '6px', borderRadius: '50%',

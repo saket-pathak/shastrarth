@@ -44,29 +44,64 @@ export function DebateProvider({ children }) {
     }
   };
 
-  const [watchLaterIds, setWatchLaterIds] = useState(() => {
+  const [playlists, setPlaylists] = useState(() => {
     try {
-      const saved = localStorage.getItem('watch_later_debates');
-      return saved ? JSON.parse(saved) : [];
+      const saved = localStorage.getItem('shastrarth_playlists');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+      // Migrate from old watchLaterIds if available
+      const oldSaved = localStorage.getItem('watch_later_debates');
+      const initialWatchLaterIds = oldSaved ? JSON.parse(oldSaved) : [];
+      return [
+        { id: 'watch-later', name: 'Watch Later', debateIds: initialWatchLaterIds }
+      ];
     } catch (e) {
-      return [];
+      return [
+        { id: 'watch-later', name: 'Watch Later', debateIds: [] }
+      ];
     }
   });
 
   useEffect(() => {
-    localStorage.setItem('watch_later_debates', JSON.stringify(watchLaterIds));
-  }, [watchLaterIds]);
+    localStorage.setItem('shastrarth_playlists', JSON.stringify(playlists));
+  }, [playlists]);
 
-  const toggleWatchLater = (id) => {
-    setWatchLaterIds(prev => {
-      const numericId = Number(id);
-      if (prev.includes(numericId)) {
-        return prev.filter(x => x !== numericId);
-      } else {
-        return [...prev, numericId];
-      }
-    });
+  const createPlaylist = (name) => {
+    if (!name.trim()) return;
+    const newPlaylist = {
+      id: `playlist-${Date.now()}`,
+      name: name.trim(),
+      debateIds: []
+    };
+    setPlaylists(prev => [...prev, newPlaylist]);
+    return newPlaylist;
   };
+
+  const deletePlaylist = (playlistId) => {
+    if (playlistId === 'watch-later') return; // Cannot delete default
+    setPlaylists(prev => prev.filter(p => p.id !== playlistId));
+  };
+
+  const toggleDebateInPlaylist = (playlistId, debateId) => {
+    const numId = Number(debateId);
+    setPlaylists(prev => prev.map(p => {
+      if (p.id === p.id && p.id === playlistId) {
+        const exists = p.debateIds.includes(numId);
+        return {
+          ...p,
+          debateIds: exists 
+            ? p.debateIds.filter(id => id !== numId) 
+            : [...p.debateIds, numId]
+        };
+      }
+      return p;
+    }));
+  };
+
+  // Backwards compatibility helpers
+  const watchLaterIds = playlists.find(p => p.id === 'watch-later')?.debateIds || [];
+  const toggleWatchLater = (id) => toggleDebateInPlaylist('watch-later', id);
 
   return (
     <DebateContext.Provider value={{ 
@@ -74,6 +109,10 @@ export function DebateProvider({ children }) {
       loading, 
       addDebate, 
       refreshDebates: fetchDebates,
+      playlists,
+      createPlaylist,
+      deletePlaylist,
+      toggleDebateInPlaylist,
       watchLaterIds,
       toggleWatchLater
     }}>
