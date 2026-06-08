@@ -93,7 +93,7 @@ export default function Navbar({ user, onLogout }) {
           }}>
             <MessageSquare size={20} color="#030604" style={{ strokeWidth: 3 }} />
           </div>
-          <span style={{ fontSize: '1.4rem', fontWeight: 800, letterSpacing: '0.5px' }} className="gradient-text">
+          <span style={{ fontSize: '1.4rem', fontWeight: 800, letterSpacing: '0.5px' }} className="gradient-text-animated">
             Shastrarth
           </span>
         </Link>
@@ -118,6 +118,7 @@ export default function Navbar({ user, onLogout }) {
 
           <button
             onClick={() => setIsJoinOpen(true)}
+            className="pulse-neon-btn"
             style={{
               display: 'flex', alignItems: 'center', gap: '6px',
               padding: '8px 14px', borderRadius: '8px', fontWeight: 600,

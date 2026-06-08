@@ -24,7 +24,7 @@ export default function HeroSection() {
 
       {/* Hero Content Wrapper */}
       <div style={{ position: 'relative', zIndex: 1 }}>
-        <div style={{
+        <div className="float-element" style={{
           display: 'inline-flex', alignItems: 'center', gap: '8px',
           padding: '6px 16px', borderRadius: '30px', 
           backgroundColor: 'rgba(16, 185, 129, 0.08)',
@@ -41,7 +41,7 @@ export default function HeroSection() {
           fontSize: '3.5rem', fontWeight: 800, lineHeight: 1.15, marginBottom: '20px',
           letterSpacing: '-0.5px'
         }}>
-          Where Ideas <span className="gradient-text" style={{ textShadow: '0 0 40px rgba(16, 185, 129, 0.15)' }}>Compete</span> &<br />Knowledge Wins
+          Where Ideas <span className="gradient-text-animated" style={{ textShadow: '0 0 40px rgba(16, 185, 129, 0.25)' }}>Compete</span> &<br />Knowledge Wins
         </h1>
 
         <p style={{
