@@ -44,8 +44,39 @@ export function DebateProvider({ children }) {
     }
   };
 
+  const [watchLaterIds, setWatchLaterIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('watch_later_debates');
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    localStorage.setItem('watch_later_debates', JSON.stringify(watchLaterIds));
+  }, [watchLaterIds]);
+
+  const toggleWatchLater = (id) => {
+    setWatchLaterIds(prev => {
+      const numericId = Number(id);
+      if (prev.includes(numericId)) {
+        return prev.filter(x => x !== numericId);
+      } else {
+        return [...prev, numericId];
+      }
+    });
+  };
+
   return (
-    <DebateContext.Provider value={{ debates, loading, addDebate, refreshDebates: fetchDebates }}>
+    <DebateContext.Provider value={{ 
+      debates, 
+      loading, 
+      addDebate, 
+      refreshDebates: fetchDebates,
+      watchLaterIds,
+      toggleWatchLater
+    }}>
       {children}
     </DebateContext.Provider>
   );

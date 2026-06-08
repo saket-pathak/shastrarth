@@ -8,6 +8,7 @@ import DebateRoomPage from './pages/DebateRoomPage';
 import ProfilePage from './pages/ProfilePage';
 import LeaderboardPage from './pages/LeaderboardPage';
 import AiGeneratePage from './pages/AiGeneratePage';
+import ActivityPage from './pages/ActivityPage';
 import UserDashboard from './components/dashboard/UserDashboard';
 import Dashboard from './components/dashboard/Dashboard';
 import useAuth from './hooks/useAuth';
@@ -26,6 +27,7 @@ export default function AppRoutes() {
       <Route path="/debates/:id" element={<DebateRoomPage />} />
       <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/ai-generate" element={<AiGeneratePage />} />
+      <Route path="/activity" element={<ActivityPage />} />
       
       {/* Dashboard handles private vs public overview */}
       <Route path="/dashboard" element={

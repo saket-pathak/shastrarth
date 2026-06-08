@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { MessageSquare, LogOut, LogIn, LayoutDashboard, Users, Trophy, Brain, User, Plus, Sparkles } from 'lucide-react';
+import { MessageSquare, LogOut, LogIn, LayoutDashboard, Users, Trophy, Brain, User, Plus, Sparkles, Bookmark } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import Modal from '../common/Modal';
 import Input from '../common/Input';
@@ -46,6 +46,7 @@ export default function Navbar({ user, onLogout }) {
   const links = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/topics', label: 'Debate Rooms', icon: Users },
+    { to: '/activity', label: 'Activity', icon: Bookmark },
     { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
     { to: '/ai-generate', label: 'AI Generator', icon: Brain },
     { to: '/profile', label: 'Profile', icon: User },

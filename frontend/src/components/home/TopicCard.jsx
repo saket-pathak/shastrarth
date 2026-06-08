@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MessageSquare, Users } from 'lucide-react';
+import { MessageSquare, Users, Bookmark } from 'lucide-react';
+import useDebate from '../../hooks/useDebate';
 
 const getCategory = (title = '') => {
   const t = title.toLowerCase();
@@ -20,7 +21,9 @@ const getCategory = (title = '') => {
 };
 
 export default function TopicCard({ debate }) {
+  const { watchLaterIds, toggleWatchLater } = useDebate();
   const cat = getCategory(debate.title);
+  const isBookmarked = watchLaterIds.includes(Number(debate.id));
   
   return (
     <div className="glass-card" style={{
@@ -50,12 +53,32 @@ export default function TopicCard({ debate }) {
           }}>
             {cat.name}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600 }}>
-            <div className="pulse-green" style={{
-              width: '6px', height: '6px', borderRadius: '50%',
-              backgroundColor: 'var(--color-success)'
-            }} />
-            Active
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                toggleWatchLater(debate.id);
+              }}
+              style={{
+                background: 'none', border: 'none', cursor: 'pointer',
+                color: isBookmarked ? 'var(--color-accent)' : 'var(--text-muted)',
+                padding: '4px', display: 'flex', alignItems: 'center',
+                transition: 'all 0.2s', borderRadius: '4px'
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.color = 'var(--color-accent)'}
+              onMouseLeave={(e) => e.currentTarget.style.color = isBookmarked ? 'var(--color-accent)' : 'var(--text-muted)'}
+              title={isBookmarked ? "Remove from Watch Later" : "Watch Later"}
+            >
+              <Bookmark size={16} style={{ fill: isBookmarked ? 'var(--color-accent)' : 'none' }} />
+            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 600 }}>
+              <div className="pulse-green" style={{
+                width: '6px', height: '6px', borderRadius: '50%',
+                backgroundColor: 'var(--color-success)'
+              }} />
+              Active
+            </div>
           </div>
         </div>
 
