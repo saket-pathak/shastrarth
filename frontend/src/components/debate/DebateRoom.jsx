@@ -4,7 +4,7 @@ import PeerCard from './PeerCard';
 import Timer from './Timer';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
-import { Send, Users, Sparkles } from 'lucide-react';
+import { Send, Users, Sparkles, Mail } from 'lucide-react';
 import { request } from '../../services/api';
 import { DonutChart, RadarChart } from '../common/Charts';
 
@@ -31,6 +31,49 @@ export default function DebateRoom({ debate, user }) {
 
   // AI Sparring state
   const [aiSparring, setAiSparring] = useState(false);
+
+  // Invite & Remind states
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [sendLoading, setSendLoading] = useState(false);
+  const [sendSuccess, setSendSuccess] = useState('');
+
+  const fetchUsers = async () => {
+    setUsersLoading(true);
+    setSendSuccess('');
+    try {
+      const res = await request('/users');
+      // filter out current user
+      const filtered = (res || []).filter(u => u.email !== user?.email);
+      setRegisteredUsers(filtered);
+    } catch (err) {
+      console.error("Failed to fetch users:", err);
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
+  const handleSendInvite = async (email, customMsg = "") => {
+    setSendLoading(true);
+    setSendSuccess("");
+    try {
+      await request(`/debates/${debate.id}/invite`, {
+        method: 'POST',
+        body: JSON.stringify({ email, custom_message: customMsg })
+      });
+      setSendSuccess(`Invitation reminder sent successfully to ${email}!`);
+      setInviteEmail('');
+      setInviteMessage('');
+    } catch (err) {
+      console.error("Invitation failed:", err);
+      setSendSuccess("Failed to send invitation. Please try again.");
+    } finally {
+      setSendLoading(false);
+    }
+  };
 
   const handleVotePoll = (type) => {
     setPollVotes(prev => {
@@ -507,6 +550,28 @@ export default function DebateRoom({ debate, user }) {
             "Logical fallacy alert: ensure arguments have empirical support and avoid general ad hominems."
           </p>
         </div>
+
+        {/* Invite & Remind Card */}
+        <div className="glass-card" style={{ 
+          padding: '24px', borderRadius: '16px',
+          background: 'radial-gradient(circle at top right, rgba(16, 185, 129, 0.04), transparent 70%), var(--glass-bg)',
+          border: '1px solid var(--glass-border)',
+          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', color: 'var(--color-accent)' }}>
+            <Mail size={16} />
+            <h4 style={{ fontWeight: 800, fontSize: '0.95rem', letterSpacing: '0.2px' }}>Invite Participants</h4>
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55, marginBottom: '16px' }}>
+            Want others to see or join this debate? Send a notification or email reminder.
+          </p>
+          <Button 
+            onClick={() => { fetchUsers(); setIsInviteOpen(true); }}
+            style={{ width: '100%', fontSize: '0.85rem', padding: '8px 16px' }}
+          >
+            Invite & Remind
+          </Button>
+        </div>
       </div>
 
       {/* Scorecard Modal */}
@@ -664,6 +729,119 @@ export default function DebateRoom({ debate, user }) {
             No scorecard loaded.
           </div>
         )}
+      </Modal>
+
+      {/* Invite Modal */}
+      <Modal
+        isOpen={isInviteOpen}
+        onClose={() => { setIsInviteOpen(false); setSendSuccess(''); }}
+        title={`Invite to "${debate.title}"`}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          
+          {sendSuccess && (
+            <div style={{
+              padding: '10px 14px', borderRadius: '8px',
+              backgroundColor: sendSuccess.includes("failed") ? 'rgba(248, 113, 113, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+              border: `1px solid ${sendSuccess.includes("failed") ? 'rgba(248, 113, 113, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`,
+              color: sendSuccess.includes("failed") ? 'var(--color-danger)' : 'var(--color-success)',
+              fontSize: '0.9rem', fontWeight: 600, textAlign: 'center'
+            }}>
+              {sendSuccess}
+            </div>
+          )}
+
+          {/* Section 1: Invite Registered Users */}
+          <div>
+            <h4 style={{ color: 'var(--color-accent)', fontSize: '0.95rem', fontWeight: 800, marginBottom: '10px' }}>
+              1. Invite Registered Users
+            </h4>
+            
+            {usersLoading ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Loading users...</div>
+            ) : registeredUsers.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No other registered users found.</div>
+            ) : (
+              <div style={{ 
+                maxHeight: '160px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px',
+                padding: '10px', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', border: '1px solid var(--glass-border)'
+              }}>
+                {registeredUsers.map(u => (
+                  <div key={u.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+                      <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>{u.username}</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{u.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sendLoading}
+                      onClick={() => handleSendInvite(u.email, `Hey ${u.username}, let's debate on this topic!`)}
+                      style={{
+                        padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--color-primary)',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)', color: 'var(--color-primary)',
+                        cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, transition: 'all 0.2s'
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--color-primary)'; e.currentTarget.style.color = '#030604'; }}
+                      onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.1)'; e.currentTarget.style.color = 'var(--color-primary)'; }}
+                    >
+                      Invite
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Divider */}
+          <div style={{ height: '1px', backgroundColor: 'rgba(255,255,255,0.06)' }} />
+
+          {/* Section 2: Invite by Email */}
+          <div>
+            <h4 style={{ color: 'var(--color-accent)', fontSize: '0.95rem', fontWeight: 800, marginBottom: '12px' }}>
+              2. Invite via External Email
+            </h4>
+            <form onSubmit={(e) => { e.preventDefault(); if (inviteEmail) handleSendInvite(inviteEmail, inviteMessage); }} style={{ display: 'flex', flexDirection: 'column', gap: '12px', textAlign: 'left' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Recipient Email Address</label>
+                <input
+                  type="email"
+                  placeholder="name@example.com"
+                  value={inviteEmail}
+                  onChange={e => setInviteEmail(e.target.value)}
+                  required
+                  style={{
+                    padding: '10px 12px', background: 'rgba(7, 11, 8, 0.6)',
+                    border: '1px solid var(--glass-border)', borderRadius: '6px',
+                    color: 'white', fontSize: '0.9rem', outline: 'none'
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Optional Message</label>
+                <textarea
+                  placeholder="e.g. Come see this debate room on Shastrarth!"
+                  value={inviteMessage}
+                  onChange={e => setInviteMessage(e.target.value)}
+                  style={{
+                    padding: '10px 12px', background: 'rgba(7, 11, 8, 0.6)',
+                    border: '1px solid var(--glass-border)', borderRadius: '6px',
+                    color: 'white', fontSize: '0.9rem', outline: 'none', resize: 'none', height: '60px'
+                  }}
+                />
+              </div>
+
+              <Button
+                type="submit"
+                disabled={sendLoading || !inviteEmail}
+                style={{ width: '100%', fontSize: '0.85rem', padding: '10px' }}
+              >
+                {sendLoading ? 'Sending Invitation...' : 'Send Email Invite'}
+              </Button>
+            </form>
+          </div>
+
+        </div>
       </Modal>
     </div>
   </div>

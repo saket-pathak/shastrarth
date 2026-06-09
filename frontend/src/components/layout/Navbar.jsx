@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { MessageSquare, LogOut, LogIn, LayoutDashboard, Users, Trophy, Brain, User, Plus, Sparkles, Bookmark } from 'lucide-react';
+import { MessageSquare, LogOut, LogIn, LayoutDashboard, Users, Trophy, Brain, User, Plus, Sparkles, Bookmark, Bell } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import Modal from '../common/Modal';
 import Input from '../common/Input';
@@ -12,6 +12,51 @@ export default function Navbar({ user, onLogout }) {
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
+
+  // Notifications state
+  const [notifications, setNotifications] = useState([]);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    
+    const fetchNotifications = async () => {
+      try {
+        const data = await request('/notifications');
+        setNotifications(data || []);
+      } catch (err) {
+        console.error('Failed to fetch notifications:', err);
+      }
+    };
+
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 12000);
+    return () => clearInterval(interval);
+  }, [user]);
+
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  const handleNotifClick = async (notif) => {
+    try {
+      await request(`/notifications/${notif.id}/read`, { method: 'POST' });
+      setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, read: true } : n));
+      setIsNotifOpen(false);
+      navigate(notif.link);
+    } catch (err) {
+      console.error(err);
+      navigate(notif.link);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      const unread = notifications.filter(n => !n.read);
+      await Promise.all(unread.map(n => request(`/notifications/${n.id}/read`, { method: 'POST' })));
+      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   // Create community state
   const [commName, setCommName] = useState('');
@@ -172,6 +217,90 @@ export default function Navbar({ user, onLogout }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
           {user ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              {/* Notification Bell */}
+              <div style={{ position: 'relative' }}>
+                <button 
+                  type="button"
+                  onClick={() => setIsNotifOpen(!isNotifOpen)}
+                  style={{
+                    background: 'none', border: 'none', color: 'var(--text-secondary)',
+                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    padding: '8px', borderRadius: '50%', transition: 'all 0.2s ease',
+                    backgroundColor: isNotifOpen ? 'rgba(255,255,255,0.05)' : 'transparent'
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
+                  onMouseLeave={e => { if (!isNotifOpen) e.currentTarget.style.color = 'var(--text-secondary)'; }}
+                >
+                  <Bell size={18} />
+                  {unreadCount > 0 && (
+                    <span style={{
+                      position: 'absolute', top: '2px', right: '2px',
+                      backgroundColor: 'var(--color-danger)', color: '#030604',
+                      fontSize: '0.7rem', fontWeight: 800, width: '16px', height: '16px',
+                      borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: '0 0 6px rgba(248, 113, 113, 0.4)'
+                    }}>
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+
+                {isNotifOpen && (
+                  <div className="glass-card" style={{
+                    position: 'absolute', top: '48px', right: '0',
+                    width: '320px', maxHeight: '380px', overflowY: 'auto',
+                    zIndex: 200, padding: '16px', borderRadius: '12px',
+                    border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-lg)',
+                    display: 'flex', flexDirection: 'column', gap: '10px'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--text-primary)' }}>Notifications</span>
+                      {unreadCount > 0 && (
+                        <button 
+                          type="button"
+                          onClick={handleMarkAllRead}
+                          style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    
+                    {notifications.length === 0 ? (
+                      <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '20px 0' }}>
+                        No notifications yet
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        {notifications.slice().reverse().map(notif => (
+                          <div 
+                            key={notif.id}
+                            onClick={() => handleNotifClick(notif)}
+                            style={{
+                              padding: '10px 12px', borderRadius: '8px',
+                              backgroundColor: notif.read ? 'rgba(255,255,255,0.01)' : 'rgba(16, 185, 129, 0.05)',
+                              border: `1px solid ${notif.read ? 'transparent' : 'rgba(16, 185, 129, 0.15)'}`,
+                              cursor: 'pointer', transition: 'all 0.2s',
+                              display: 'flex', flexDirection: 'column', gap: '4px'
+                            }}
+                            onMouseEnter={e => {
+                              e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.08)';
+                            }}
+                            onMouseLeave={e => {
+                              e.currentTarget.style.backgroundColor = notif.read ? 'rgba(255,255,255,0.01)' : 'rgba(16, 185, 129, 0.05)';
+                            }}
+                          >
+                            <p style={{ fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: 1.4, textAlign: 'left' }}>
+                              {notif.message}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <span style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
                 <strong>{user.username}</strong>
               </span>
