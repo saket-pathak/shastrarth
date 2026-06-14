@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from app.services.ai_service import translate_text as ai_translate_text
 
 router = APIRouter(prefix="/translate", tags=["Translation"])
 
@@ -8,13 +9,6 @@ class TranslationRequest(BaseModel):
     target_language: str
 
 @router.post("")
-def translate_text(data: TranslationRequest):
-    # Mock translation helper
-    target = data.target_language.lower()
-    if target in ["hindi", "hi"]:
-        translated = f"[Translated to Hindi] {data.text} (अनुवादित)"
-    elif target in ["spanish", "es"]:
-        translated = f"[Translated to Spanish] {data.text} (traducido)"
-    else:
-        translated = f"[Translated to {data.target_language}] {data.text}"
+def handle_translate(data: TranslationRequest):
+    translated = ai_translate_text(data.text, data.target_language)
     return {"original": data.text, "translated": translated, "language": data.target_language}

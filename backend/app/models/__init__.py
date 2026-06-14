@@ -5,3 +5,5 @@ from app.models.vote import Vote
 from app.models.topic import Topic
 from app.models.poll import Poll
 from app.models.notification import Notification
+from app.models.audience_vote import AudienceVote
+from app.models.playlist import Playlist, PlaylistItem

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 class VoteCreate(BaseModel):
     argument_id: int
@@ -10,5 +10,4 @@ class VoteResponse(BaseModel):
     argument_id: int
     vote_type: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

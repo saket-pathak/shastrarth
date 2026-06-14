@@ -31,3 +31,18 @@ def test_empty_auth_header():
     }
     response = client.get("/protected", headers=headers)
     assert response.status_code == 401
+
+def test_login_rate_limiting():
+    from app.utils.rate_limit import login_limiter
+    login_limiter.history.clear()  # Reset rate limiter state for isolated test
+    
+    for _ in range(5):
+        response = client.post("/auth/login", json={"email": "wrong@example.com", "password": "password"})
+        assert response.status_code == 401
+        
+    response = client.post("/auth/login", json={"email": "wrong@example.com", "password": "password"})
+    assert response.status_code == 429
+    assert response.json()["detail"] == "Too many login attempts. Please try again in 1 minute."
+    
+    # Clean up state afterwards
+    login_limiter.history.clear()

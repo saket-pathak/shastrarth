@@ -23,12 +23,15 @@ def get_debate_by_id(db: Session, debate_id: int):
 def get_arguments_by_debate(db: Session, debate_id: int):
     return db.query(Argument).filter(Argument.debate_id == debate_id).all()
 
-def create_argument(db: Session, arg_data: ArgumentCreate, user_id: int = None):
+def create_argument(db: Session, arg_data: ArgumentCreate, user_id: int = None, username: str = None, anonymous_hash: str = None, is_anonymous: bool = False):
     new_arg = Argument(
         debate_id=arg_data.debate_id,
         content=arg_data.content,
         stance=arg_data.stance,
-        user_id=user_id
+        user_id=user_id,
+        username=username or arg_data.username,
+        is_anonymous=is_anonymous,
+        anonymous_hash=anonymous_hash
     )
     db.add(new_arg)
     db.commit()

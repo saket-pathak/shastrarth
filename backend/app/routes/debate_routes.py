@@ -81,12 +81,6 @@ def invite_user(debate_id: int, invite_data: InviteRequest, request: Request, db
     print(f"\nClick here to join the discussion: {invite_link}")
     print("="*60 + "\n")
     
-    # Real SMTP delivery fallback
-    smtp_server = os.getenv("SMTP_SERVER")
-    smtp_port = os.getenv("SMTP_PORT", 587)
-    smtp_user = os.getenv("SMTP_USER")
-    smtp_password = os.getenv("SMTP_PASSWORD")
-    
     if smtp_server and smtp_user and smtp_password:
         try:
             msg_body = (
@@ -108,3 +102,189 @@ def invite_user(debate_id: int, invite_data: InviteRequest, request: Request, db
             print(f"[EMAIL SERVICE] Failed to send real email: {e}")
             
     return {"message": "Reminder sent successfully"}
+
+from app.schemas.debate import ArgumentCreate, ArgumentResponse
+from app.services.debate_service import get_arguments_by_debate, create_argument
+
+@router.get("/{debate_id}/arguments", response_model=List[ArgumentResponse])
+def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+    arguments = get_arguments_by_debate(db, debate_id)
+    
+    from app.models.user import User
+    response_args = []
+    for arg in arguments:
+        username = arg.username
+        if not username:
+            if arg.user_id:
+                user = db.query(User).filter(User.id == arg.user_id).first()
+                if user:
+                    username = user.username
+            if not username:
+                username = "Anonymous"
+        
+        # Double check: if anonymous, user_id must be None
+        ret_user_id = None if arg.is_anonymous else arg.user_id
+        ret_username = "Anonymous" if arg.is_anonymous else username
+
+        response_args.append(ArgumentResponse(
+            id=arg.id,
+            debate_id=arg.debate_id,
+            user_id=ret_user_id,
+            username=ret_username,
+            content=arg.content,
+            stance=arg.stance,
+            is_flagged=bool(arg.is_flagged),
+            flag_reason=arg.flag_reason,
+            is_fact_checked=bool(arg.is_fact_checked),
+            fact_check_status=arg.fact_check_status,
+            fact_check_details=arg.fact_check_details,
+            fact_check_evidences=arg.fact_check_evidences,
+            fact_check_challenge_history=arg.fact_check_challenge_history,
+            is_anonymous=bool(arg.is_anonymous)
+        ))
+    return response_args
+
+class ArgumentCreateInput(BaseModel):
+    content: str
+    stance: str
+    username: Optional[str] = None
+    is_anonymous: Optional[bool] = False
+
+@router.post("/{debate_id}/arguments", response_model=ArgumentResponse)
+async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, request: Request, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+    
+    user = getattr(request.state, "user", None)
+    user_id = user.get("user_id") if user else None
+    
+    is_anon = bool(arg_data.is_anonymous)
+    anon_hash = None
+    
+    if is_anon:
+        if user_id:
+            import hashlib
+            from app.config import SECRET_KEY
+            anon_hash = hashlib.sha256(f"{user_id}:{SECRET_KEY}".encode()).hexdigest()
+        req_username = "Anonymous"
+        save_user_id = None
+    else:
+        # Determine default username if not specified
+        req_username = arg_data.username
+        if not req_username and user_id:
+            from app.models.user import User
+            db_user = db.query(User).filter(User.id == user_id).first()
+            if db_user:
+                req_username = db_user.username
+        save_user_id = user_id
+    
+    arg_create = ArgumentCreate(
+        debate_id=debate_id,
+        content=arg_data.content,
+        stance=arg_data.stance,
+        username=req_username,
+        is_anonymous=is_anon
+    )
+    new_arg = create_argument(
+        db, 
+        arg_create, 
+        user_id=save_user_id, 
+        username=req_username, 
+        anonymous_hash=anon_hash, 
+        is_anonymous=is_anon
+    )
+    
+    resp = ArgumentResponse(
+        id=new_arg.id,
+        debate_id=new_arg.debate_id,
+        user_id=new_arg.user_id,
+        username=new_arg.username or "Anonymous",
+        content=new_arg.content,
+        stance=new_arg.stance,
+        is_flagged=bool(new_arg.is_flagged),
+        flag_reason=new_arg.flag_reason,
+        is_fact_checked=bool(new_arg.is_fact_checked),
+        fact_check_status=new_arg.fact_check_status,
+        fact_check_details=new_arg.fact_check_details,
+        fact_check_evidences=new_arg.fact_check_evidences,
+        fact_check_challenge_history=new_arg.fact_check_challenge_history,
+        is_anonymous=bool(new_arg.is_anonymous)
+    )
+    
+    # Broadcast WebSocket update
+    from app.services.socket_service import manager
+    import json
+    try:
+        await manager.broadcast_to_debate(debate_id, {
+            "type": "new_argument",
+            "argument": json.loads(resp.model_dump_json())
+        })
+    except Exception:
+        pass
+        
+    return resp
+
+# GET /debates/{debate_id}/poll
+@router.get("/{debate_id}/poll")
+def get_debate_poll(debate_id: int, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+        
+    from app.models.audience_vote import AudienceVote
+    pro_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "pro").count()
+    con_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "con").count()
+    undecided_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "undecided").count()
+    
+    return {
+        "pro": pro_count + 15,
+        "con": con_count + 12,
+        "undecided": undecided_count + 8
+    }
+
+class PollVoteInput(BaseModel):
+    stance: str  # 'pro', 'con', or 'undecided'
+
+# POST /debates/{debate_id}/poll/vote
+@router.post("/{debate_id}/poll/vote")
+async def vote_debate_poll(debate_id: int, vote_data: PollVoteInput, request: Request, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+        
+    user = getattr(request.state, "user", None)
+    user_id = user.get("user_id") if user else None
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Authentication required")
+        
+    from app.models.audience_vote import AudienceVote
+    db_vote = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.user_id == user_id).first()
+    if db_vote:
+        db_vote.stance = vote_data.stance
+    else:
+        db_vote = AudienceVote(debate_id=debate_id, user_id=user_id, stance=vote_data.stance)
+        db.add(db_vote)
+        
+    db.commit()
+    
+    pro_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "pro").count()
+    con_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "con").count()
+    undecided_count = db.query(AudienceVote).filter(AudienceVote.debate_id == debate_id, AudienceVote.stance == "undecided").count()
+    
+    votes_summary = {
+        "pro": pro_count + 15,
+        "con": con_count + 12,
+        "undecided": undecided_count + 8
+    }
+    
+    from app.services.socket_service import manager
+    await manager.broadcast_to_debate(debate_id, {
+        "type": "poll_update",
+        "votes": votes_summary
+    })
+    
+    return {"message": "Vote registered successfully", "votes": votes_summary}

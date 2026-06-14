@@ -1,15 +1,31 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Avatar from '../components/common/Avatar';
 import { Trophy, Medal } from 'lucide-react';
+import { request } from '../services/api';
 
 export default function LeaderboardPage() {
-  const leaders = [
-    { rank: 1, name: 'Socrates', points: 3450, badge: 'Grand Master' },
-    { rank: 2, name: 'Hypatia', points: 3120, badge: 'Grand Master' },
-    { rank: 3, name: 'Aegis', points: 2980, badge: 'Logic Knight' },
-    { rank: 4, name: 'Saket', points: 2840, badge: 'Logic Knight' },
-    { rank: 5, name: 'Ada', points: 2650, badge: 'Logic Knight' },
-  ];
+  const [leaders, setLeaders] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadLeaderboard() {
+      try {
+        const data = await request('/leaderboard');
+        if (data) {
+          setLeaders(data);
+        }
+      } catch (err) {
+        console.error("Failed to load leaderboard:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadLeaderboard();
+  }, []);
+
+  if (loading) {
+    return <p style={{ padding: '20px', color: 'var(--text-secondary)' }}>Loading leaderboard rankings...</p>;
+  }
 
   return (
     <div className="fade-in" style={{ maxWidth: '800px', margin: '0 auto' }}>
@@ -22,7 +38,7 @@ export default function LeaderboardPage() {
       </div>
 
       <div className="glass-card" style={{ padding: '20px' }}>
-        <div style={{ display: 'flex', padding: '12px 16px', borderBottom: '1px solid var(--glass-border)', Gaps: '20px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+        <div style={{ display: 'flex', padding: '12px 16px', borderBottom: '1px solid var(--glass-border)', gap: '20px', fontWeight: 700, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
           <span style={{ width: '60px' }}>Rank</span>
           <span style={{ flex: 1 }}>User</span>
           <span style={{ width: '150px' }}>Tier</span>

@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from app.models.user import User
 from app.schemas.user import UserCreate, UserLogin
-from app.utils.helpers import hash_password
+from app.utils.helpers import hash_password, verify_password
 
 def register_user(db: Session, user_data: UserCreate):
     existing = db.query(User).filter(User.email == user_data.email).first()
@@ -23,6 +23,6 @@ def register_user(db: Session, user_data: UserCreate):
 
 def authenticate_user(db: Session, credentials: UserLogin):
     user = db.query(User).filter(User.email == credentials.email).first()
-    if not user or user.password != hash_password(credentials.password):
+    if not user or not verify_password(credentials.password, user.password):
         return None, "Invalid Credentials"
     return user, None

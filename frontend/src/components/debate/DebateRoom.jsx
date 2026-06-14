@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ArgumentCard from './ArgumentCard';
 import PeerCard from './PeerCard';
 import Timer from './Timer';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
-import { Send, Users, Sparkles, Mail } from 'lucide-react';
+import { Send, Users, Sparkles, Mail, Lock } from 'lucide-react';
 import { request } from '../../services/api';
 import { DonutChart, RadarChart } from '../common/Charts';
+import useSocket from '../../hooks/useSocket';
 
 
 export default function DebateRoom({ debate, user }) {
@@ -32,6 +33,9 @@ export default function DebateRoom({ debate, user }) {
   // AI Sparring state
   const [aiSparring, setAiSparring] = useState(false);
 
+  // Cryptographic anonymity state
+  const [isAnonymous, setIsAnonymous] = useState(false);
+
   // Invite & Remind states
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -40,6 +44,65 @@ export default function DebateRoom({ debate, user }) {
   const [usersLoading, setUsersLoading] = useState(false);
   const [sendLoading, setSendLoading] = useState(false);
   const [sendSuccess, setSendSuccess] = useState('');
+
+  useEffect(() => {
+    async function loadArguments() {
+      try {
+        const res = await request(`/debates/${debate.id}/arguments`);
+        if (res && res.length > 0) {
+          setArgumentsList(res);
+        }
+      } catch (err) {
+        console.error("Failed to load arguments from API:", err);
+      }
+    }
+    async function loadPoll() {
+      try {
+        const res = await request(`/debates/${debate.id}/poll`);
+        if (res) {
+          setPollVotes(res);
+        }
+      } catch (err) {
+        console.error("Failed to load poll stats:", err);
+      }
+    }
+    if (debate?.id) {
+      loadArguments();
+      loadPoll();
+    }
+  }, [debate?.id]);
+
+  useSocket(debate?.id, (data) => {
+    if (data && data.type === 'new_argument') {
+      setArgumentsList(prev => {
+        if (prev.some(a => a.id === data.argument.id)) return prev;
+        return [...prev, data.argument];
+      });
+    } else if (data && data.type === 'flag_argument') {
+      setArgumentsList(prev => prev.map(a => {
+        if (a.id === data.argument_id) {
+          return { ...a, is_flagged: data.is_flagged, flag_reason: data.flag_reason };
+        }
+        return a;
+      }));
+    } else if (data && data.type === 'fact_check_update') {
+      setArgumentsList(prev => prev.map(a => {
+        if (a.id === data.argument_id) {
+          return {
+            ...a,
+            is_fact_checked: data.is_fact_checked,
+            fact_check_status: data.fact_check_status,
+            fact_check_details: data.fact_check_details,
+            fact_check_evidences: data.fact_check_evidences,
+            fact_check_challenge_history: data.fact_check_challenge_history
+          };
+        }
+        return a;
+      }));
+    } else if (data && data.type === 'poll_update') {
+      setPollVotes(data.votes);
+    }
+  });
 
   const fetchUsers = async () => {
     setUsersLoading(true);
@@ -75,16 +138,19 @@ export default function DebateRoom({ debate, user }) {
     }
   };
 
-  const handleVotePoll = (type) => {
-    setPollVotes(prev => {
-      const updated = { ...prev };
-      if (userVote) {
-        updated[userVote] = Math.max(0, updated[userVote] - 1);
+  const handleVotePoll = async (type) => {
+    try {
+      const res = await request(`/debates/${debate.id}/poll/vote`, {
+        method: 'POST',
+        body: JSON.stringify({ stance: type })
+      });
+      if (res && res.votes) {
+        setPollVotes(res.votes);
       }
-      updated[type] = updated[type] + 1;
-      return updated;
-    });
-    setUserVote(type);
+      setUserVote(type);
+    } catch (err) {
+      console.error("Failed to register poll vote:", err);
+    }
   };
 
   const handleSend = async (e) => {
@@ -92,16 +158,37 @@ export default function DebateRoom({ debate, user }) {
     if (!newArg.trim()) return;
 
     const currentStance = stance;
+    const tempId = Date.now();
     const argObj = {
-      id: Date.now(),
+      id: tempId,
       debate_id: debate.id,
       content: newArg,
       stance: currentStance,
-      username: user ? user.username : 'Anonymous'
+      username: isAnonymous ? 'Anonymous' : (user ? user.username : 'Anonymous'),
+      is_anonymous: isAnonymous
     };
 
     setArgumentsList(prev => [...prev, argObj]);
     setNewArg('');
+
+    // Reset anonymity state for safety after posting
+    const wasAnonymous = isAnonymous;
+    setIsAnonymous(false);
+
+    let savedArg = null;
+    try {
+      savedArg = await request(`/debates/${debate.id}/arguments`, {
+        method: 'POST',
+        body: JSON.stringify({ 
+          content: argObj.content, 
+          stance: argObj.stance, 
+          is_anonymous: wasAnonymous 
+        })
+      });
+      setArgumentsList(prev => prev.map(a => a.id === tempId ? savedArg : a));
+    } catch (err) {
+      console.error("Failed to save argument:", err);
+    }
 
     if (aiSparring) {
       const oppositeStance = currentStance === 'pro' ? 'con' : 'pro';
@@ -130,20 +217,29 @@ export default function DebateRoom({ debate, user }) {
         // Simulating delay for natural typing feel
         await new Promise(resolve => setTimeout(resolve, 1000));
 
-        setArgumentsList(prev => {
-          return prev.map(arg => {
+        const botContent = res.argument || `As Socrates-Bot, I challenge that. On ${debate.title}, we must consider the counter-perspective...`;
+
+        try {
+          const savedBotArg = await request(`/debates/${debate.id}/arguments`, {
+            method: 'POST',
+            body: JSON.stringify({ content: botContent, stance: oppositeStance, username: 'Socrates-Bot (AI)' })
+          });
+          setArgumentsList(prev => prev.map(arg => arg.id === typingId ? savedBotArg : arg));
+        } catch (botErr) {
+          console.error("Failed to save bot argument:", botErr);
+          setArgumentsList(prev => prev.map(arg => {
             if (arg.id === typingId) {
               return {
                 id: typingId,
                 debate_id: debate.id,
-                content: res.argument || `As Socrates-Bot, I challenge that. On ${debate.title}, we must consider the counter-perspective...`,
+                content: botContent,
                 stance: oppositeStance,
                 username: 'Socrates-Bot (AI)'
               };
             }
             return arg;
-          });
-        });
+          }));
+        }
       } catch (err) {
         console.error("AI sparring counter-argument failed:", err);
         // Remove typing card in case of error
@@ -360,32 +456,62 @@ export default function DebateRoom({ debate, user }) {
             </Button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Sparkles size={16} color="var(--color-accent)" style={{ fill: aiSparring ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
-              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Practice Mode: Spar with Socrates-Bot</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Sparkles size={16} color="var(--color-accent)" style={{ fill: aiSparring ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Practice Mode: Spar with Socrates-Bot</span>
+              </div>
+              
+              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={aiSparring} 
+                  onChange={(e) => setAiSparring(e.target.checked)} 
+                  style={{ opacity: 0, width: 0, height: 0 }} 
+                />
+                <span style={{
+                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                  backgroundColor: aiSparring ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
+                  transition: '.4s', borderRadius: '34px',
+                  boxShadow: aiSparring ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                }} />
+                <span style={{
+                  position: 'absolute', content: '""', height: '16px', width: '16px',
+                  left: aiSparring ? '24px' : '3px', bottom: '3px',
+                  backgroundColor: aiSparring ? '#030604' : '#f4f6f5',
+                  transition: '.4s', borderRadius: '50%'
+                }} />
+              </label>
             </div>
-            
-            <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
-              <input 
-                type="checkbox" 
-                checked={aiSparring} 
-                onChange={(e) => setAiSparring(e.target.checked)} 
-                style={{ opacity: 0, width: 0, height: 0 }} 
-              />
-              <span style={{
-                position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                backgroundColor: aiSparring ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                transition: '.4s', borderRadius: '34px',
-                boxShadow: aiSparring ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
-              }} />
-              <span style={{
-                position: 'absolute', content: '""', height: '16px', width: '16px',
-                left: aiSparring ? '24px' : '3px', bottom: '3px',
-                backgroundColor: aiSparring ? '#030604' : '#f4f6f5',
-                transition: '.4s', borderRadius: '50%'
-              }} />
-            </label>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Lock size={16} color="#fbbf24" style={{ fill: isAnonymous ? 'rgba(251, 191, 36, 0.2)' : 'none' }} />
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Post Anonymously 🔒 (Zero-Linkage Safety)</span>
+              </div>
+              
+              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={isAnonymous} 
+                  onChange={(e) => setIsAnonymous(e.target.checked)} 
+                  style={{ opacity: 0, width: 0, height: 0 }} 
+                />
+                <span style={{
+                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                  backgroundColor: isAnonymous ? '#fbbf24' : 'rgba(255,255,255,0.1)',
+                  transition: '.4s', borderRadius: '34px',
+                  boxShadow: isAnonymous ? '0 0 10px rgba(251, 191, 36, 0.4)' : 'none'
+                }} />
+                <span style={{
+                  position: 'absolute', content: '""', height: '16px', width: '16px',
+                  left: isAnonymous ? '24px' : '3px', bottom: '3px',
+                  backgroundColor: isAnonymous ? '#030604' : '#f4f6f5',
+                  transition: '.4s', borderRadius: '50%'
+                }} />
+              </label>
+            </div>
           </div>
         </form>
       </div>

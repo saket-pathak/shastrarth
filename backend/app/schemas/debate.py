@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List
 
 class DebateCreate(BaseModel):
@@ -11,13 +11,14 @@ class DebateResponse(BaseModel):
     description: Optional[str] = None
     creator_id: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class ArgumentCreate(BaseModel):
     debate_id: int
     content: str
     stance: str  # 'pro' or 'con'
+    username: Optional[str] = None
+    is_anonymous: Optional[bool] = False
 
 class ArgumentResponse(BaseModel):
     id: int
@@ -25,9 +26,17 @@ class ArgumentResponse(BaseModel):
     content: str
     stance: str
     user_id: Optional[int] = None
+    username: Optional[str] = None
+    is_flagged: bool = False
+    flag_reason: Optional[str] = None
+    is_fact_checked: bool = False
+    fact_check_status: Optional[str] = None
+    fact_check_details: Optional[str] = None
+    fact_check_evidences: Optional[str] = None
+    fact_check_challenge_history: Optional[str] = None
+    is_anonymous: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class DebateRequest(BaseModel):
     topic: str

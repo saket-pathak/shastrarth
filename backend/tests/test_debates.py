@@ -65,3 +65,215 @@ def test_create_debate_invalid_data():
     headers = {"Authorization": f"Bearer {token}"}
     response = client.post("/debates", json={}, headers=headers)
     assert response.status_code == 422
+
+def test_get_and_post_arguments():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # Create a debate first
+    debate_res = client.post("/debates", json={"title": "Debate Arguments Test", "description": "Desc"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # Post an argument
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "This is a test argument", "stance": "pro"}, headers=headers)
+    assert arg_res.status_code in [200, 201]
+    arg_data = arg_res.json()
+    assert arg_data["content"] == "This is a test argument"
+    assert arg_data["stance"] == "pro"
+    
+    # Get arguments
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    assert len(args_list) > 0
+    assert args_list[0]["content"] == "This is a test argument"
+
+def test_flag_argument():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # Create debate and post argument
+    debate_res = client.post("/debates", json={"title": "Flag Test", "description": "Desc"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Flag me please", "stance": "con"}, headers=headers)
+    arg_id = arg_res.json()["id"]
+    
+    # Flag the argument
+    flag_res = client.post("/moderator/flag", json={"argument_id": arg_id, "reason": "spam"}, headers=headers)
+    assert flag_res.status_code == 200
+    
+    # Check that it's flagged when fetching arguments
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    args = get_res.json()
+    flagged_arg = next(a for a in args if a["id"] == arg_id)
+    assert flagged_arg["is_flagged"] is True
+    assert flagged_arg["flag_reason"] == "spam"
+
+def test_translate_text():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    res = client.post("/translate", json={"text": "Hello world", "target_language": "Spanish"}, headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert "translated" in data
+    assert data["language"] == "Spanish"
+
+def test_user_stats():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    res = client.get("/users/me/stats", headers=headers)
+    assert res.status_code == 200
+    data = res.json()
+    assert "debates_won" in data
+    assert "flags_received" in data
+
+def test_playlists_crud():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Fetch playlists (default Watch Later should be auto-created)
+    res = client.get("/playlists", headers=headers)
+    assert res.status_code == 200
+    playlists = res.json()
+    assert any(p["id"] == "watch-later" for p in playlists)
+    
+    # 2. Create playlist
+    create_res = client.post("/playlists", json={"id": "favorites", "name": "Favorites"}, headers=headers)
+    assert create_res.status_code == 200
+    assert create_res.json()["name"] == "Favorites"
+    
+    # 3. Toggle item in playlist
+    toggle_res = client.post("/playlists/favorites/toggle", json={"debate_id": 1}, headers=headers)
+    assert toggle_res.status_code == 200
+    assert 1 in toggle_res.json()["debateIds"]
+    
+    # 4. Delete playlist
+    del_res = client.delete("/playlists/favorites", headers=headers)
+    assert del_res.status_code == 200
+
+def test_ai_fact_check():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # Create argument
+    debate_res = client.post("/debates", json={"title": "Fact Check AI", "description": "Desc"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "AI personalized tutoring helps pacing.", "stance": "pro"}, headers=headers)
+    arg_id = arg_res.json()["id"]
+    
+    # Run fact check
+    fc_res = client.post("/moderator/fact-check", json={"argument_id": arg_id}, headers=headers)
+    assert fc_res.status_code == 200
+    data = fc_res.json()
+    assert data["is_fact_checked"] is True
+    assert data["fact_check_status"] in ["Verified", "Disputed", "Unverified"]
+    
+    # Verify evidences exist and are structured JSON
+    assert "fact_check_evidences" in data
+    assert data["fact_check_evidences"] is not None
+    import json
+    evidences_list = json.loads(data["fact_check_evidences"])
+    assert isinstance(evidences_list, list)
+    assert len(evidences_list) > 0
+    assert "source" in evidences_list[0]
+    assert "description" in evidences_list[0]
+    assert "verification_link" in evidences_list[0]
+
+def test_dynamic_leaderboard():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    res = client.get("/leaderboard", headers=headers)
+    assert res.status_code == 200
+    leaders = res.json()
+    assert len(leaders) > 0
+    assert all("points" in l for l in leaders)
+
+def test_websocket_sync():
+    with client.websocket_connect("/ws/debate/1") as websocket:
+        pass
+
+def test_cryptographic_anonymity():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Anonymity Test", "description": "Verify zero-linkage security"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post an anonymous argument
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Sensitive controversial topic viewpoint", "stance": "pro", "is_anonymous": True}, headers=headers)
+    assert arg_res.status_code in [200, 201]
+    arg_data = arg_res.json()
+    
+    # Verify API response hides details
+    assert arg_data["user_id"] is None
+    assert arg_data["username"] == "Anonymous"
+    assert arg_data["is_anonymous"] is True
+    arg_id = arg_data["id"]
+
+    # 3. Read arguments back and verify anonymity
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    anon_arg = next(a for a in args_list if a["id"] == arg_id)
+    assert anon_arg["user_id"] is None
+    assert anon_arg["username"] == "Anonymous"
+    assert anon_arg["is_anonymous"] is True
+
+    # 4. Check database directly (Zero-Linkage confirmation)
+    from app.utils.database import SessionLocal
+    from app.models.argument import Argument
+    db = SessionLocal()
+    try:
+        db_arg = db.query(Argument).filter(Argument.id == arg_id).first()
+        assert db_arg is not None
+        assert db_arg.user_id is None
+        assert db_arg.username == "Anonymous"
+        assert db_arg.is_anonymous is True
+        assert db_arg.anonymous_hash is not None
+        
+        # Verify anonymous_hash matches expected SHA256(str(1) + SECRET_KEY)
+        import hashlib
+        expected_hash = hashlib.sha256(f"1:{SECRET_KEY}".encode()).hexdigest()
+        assert db_arg.anonymous_hash == expected_hash
+    finally:
+        db.close()
+
+    # 5. Flag the argument and check stats aggregation
+    flag_res = client.post("/moderator/flag", json={"argument_id": arg_id, "reason": "offensive content"}, headers=headers)
+    assert flag_res.status_code == 200
+
+    stats_res = client.get("/users/me/stats", headers=headers)
+    assert stats_res.status_code == 200
+    stats_data = stats_res.json()
+    # Should count the flagged anonymous argument
+    assert stats_data["flags_received"] >= 1
+
+def test_fact_check_challenge():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate and post argument
+    debate_res = client.post("/debates", json={"title": "Challenge AI Test", "description": "Desc"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "AI tutors always increase learning.", "stance": "pro"}, headers=headers)
+    arg_id = arg_res.json()["id"]
+    
+    # 2. Fact check first
+    fc_res = client.post("/moderator/fact-check", json={"argument_id": arg_id}, headers=headers)
+    assert fc_res.status_code == 200
+    
+    # 3. Challenge the fact check (Rejected response fallback)
+    challenge_res1 = client.post("/moderator/challenge", json={"argument_id": arg_id, "user_message": "No it is not wrong"}, headers=headers)
+    assert challenge_res1.status_code == 200
+    data1 = challenge_res1.json()
+    assert data1["fact_check_status"] == "Disputed"
+    assert "fact_check_challenge_history" in data1
+    
+    # 4. Challenge with proof/evidence keywords (Accepting response fallback)
+    challenge_res2 = client.post("/moderator/challenge", json={"argument_id": arg_id, "user_message": "Here is the proof and study link"}, headers=headers)
+    assert challenge_res2.status_code == 200
+    data2 = challenge_res2.json()
+    assert data2["fact_check_status"] == "Verified"

@@ -1,5 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import { getDebates, createDebate as apiCreateDebate } from '../services/debateService';
+import { request } from '../services/api';
+import useAuth from '../hooks/useAuth';
 
 export const DebateContext = createContext(null);
 
@@ -44,49 +46,74 @@ export function DebateProvider({ children }) {
     }
   };
 
-  const [playlists, setPlaylists] = useState(() => {
-    try {
-      const saved = localStorage.getItem('shastrarth_playlists');
-      if (saved) {
-        return JSON.parse(saved);
-      }
-      // Migrate from old watchLaterIds if available
-      const oldSaved = localStorage.getItem('watch_later_debates');
-      const initialWatchLaterIds = oldSaved ? JSON.parse(oldSaved) : [];
-      return [
-        { id: 'watch-later', name: 'Watch Later', debateIds: initialWatchLaterIds }
-      ];
-    } catch (e) {
-      return [
-        { id: 'watch-later', name: 'Watch Later', debateIds: [] }
-      ];
-    }
-  });
+  const { user } = useAuth();
+  const [playlists, setPlaylists] = useState([
+    { id: 'watch-later', name: 'Watch Later', debateIds: [] }
+  ]);
 
   useEffect(() => {
-    localStorage.setItem('shastrarth_playlists', JSON.stringify(playlists));
-  }, [playlists]);
+    async function loadPlaylists() {
+      if (!user) {
+        // Clear playlists if logged out
+        setPlaylists([
+          { id: 'watch-later', name: 'Watch Later', debateIds: [] }
+        ]);
+        return;
+      }
+      try {
+        const data = await request('/playlists');
+        if (data) {
+          setPlaylists(data);
+        }
+      } catch (e) {
+        console.error("Failed to load playlists from backend:", e);
+      }
+    }
+    loadPlaylists();
+  }, [user]);
 
-  const createPlaylist = (name) => {
+  const createPlaylist = async (name) => {
     if (!name.trim()) return;
+    const playlistId = `playlist-${Date.now()}`;
     const newPlaylist = {
-      id: `playlist-${Date.now()}`,
+      id: playlistId,
       name: name.trim(),
       debateIds: []
     };
     setPlaylists(prev => [...prev, newPlaylist]);
+    
+    if (user) {
+      try {
+        await request('/playlists', {
+          method: 'POST',
+          body: JSON.stringify({ id: playlistId, name: name.trim() })
+        });
+      } catch (e) {
+        console.error("Failed to persist playlist on server:", e);
+      }
+    }
     return newPlaylist;
   };
 
-  const deletePlaylist = (playlistId) => {
+  const deletePlaylist = async (playlistId) => {
     if (playlistId === 'watch-later') return; // Cannot delete default
     setPlaylists(prev => prev.filter(p => p.id !== playlistId));
+    
+    if (user) {
+      try {
+        await request(`/playlists/${playlistId}`, {
+          method: 'DELETE'
+        });
+      } catch (e) {
+        console.error("Failed to delete playlist on server:", e);
+      }
+    }
   };
 
-  const toggleDebateInPlaylist = (playlistId, debateId) => {
+  const toggleDebateInPlaylist = async (playlistId, debateId) => {
     const numId = Number(debateId);
     setPlaylists(prev => prev.map(p => {
-      if (p.id === p.id && p.id === playlistId) {
+      if (p.id === playlistId) {
         const exists = p.debateIds.includes(numId);
         return {
           ...p,
@@ -97,6 +124,20 @@ export function DebateProvider({ children }) {
       }
       return p;
     }));
+
+    if (user) {
+      try {
+        const res = await request(`/playlists/${playlistId}/toggle`, {
+          method: 'POST',
+          body: JSON.stringify({ debate_id: numId })
+        });
+        if (res && res.debateIds) {
+          setPlaylists(prev => prev.map(p => p.id === playlistId ? { ...p, debateIds: res.debateIds } : p));
+        }
+      } catch (e) {
+        console.error("Failed to toggle playlist item on server:", e);
+      }
+    }
   };
 
   // Backwards compatibility helpers

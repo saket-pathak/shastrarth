@@ -1,13 +1,32 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import useAuth from '../hooks/useAuth';
 import ProfileCard from '../components/profile/ProfileCard';
 import SettingsCard from '../components/profile/SettingsCard';
 import StatCard from '../components/profile/StatCard';
 import { Award, ShieldAlert, Star } from 'lucide-react';
 import { DonutChart, RadarChart } from '../components/common/Charts';
+import { request } from '../services/api';
 
 export default function ProfilePage() {
   const { user } = useAuth();
+  const [stats, setStats] = useState({ debates_won: 15, logic_rating: "98%", flags_received: 0 });
+  const [statsLoading, setStatsLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const data = await request('/users/me/stats');
+        if (data) {
+          setStats(data);
+        }
+      } catch (err) {
+        console.error("Failed to fetch user stats:", err);
+      } finally {
+        setStatsLoading(false);
+      }
+    }
+    loadStats();
+  }, []);
 
   return (
     <div className="fade-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '30px', alignItems: 'start' }}>
@@ -18,9 +37,9 @@ export default function ProfilePage() {
         <h2 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '16px', color: 'white' }}>My Profile</h2>
         
         <div style={{ display: 'flex', gap: '20px', marginBottom: '30px', flexWrap: 'wrap' }}>
-          <StatCard label="Debates Won" value="15" icon={Award} color="var(--color-success)" />
-          <StatCard label="Logic Rating" value="98%" icon={Star} color="var(--color-warning)" />
-          <StatCard label="Flags Received" value="0" icon={ShieldAlert} color="var(--color-danger)" />
+          <StatCard label="Debates Won" value={stats.debates_won} icon={Award} color="var(--color-success)" />
+          <StatCard label="Logic Rating" value={stats.logic_rating} icon={Star} color="var(--color-warning)" />
+          <StatCard label="Flags Received" value={statsLoading ? "..." : stats.flags_received} icon={ShieldAlert} color="var(--color-danger)" />
         </div>
 
         {/* Performance Analytics Charts */}
