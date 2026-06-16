@@ -75,6 +75,8 @@ async def websocket_endpoint(websocket: WebSocket, debate_id: int):
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
+        pass
+    finally:
         manager.disconnect(debate_id, websocket)
 
 @app.get("/")

@@ -189,9 +189,60 @@ def test_dynamic_leaderboard():
     assert len(leaders) > 0
     assert all("points" in l for l in leaders)
 
-def test_websocket_sync():
-    with client.websocket_connect("/ws/debate/1") as websocket:
-        pass
+def test_websocket_cleanup():
+    from app.services.socket_service import ConnectionManager
+    from unittest.mock import AsyncMock, MagicMock
+    import asyncio
+
+    mock_manager = ConnectionManager()
+
+    # Create mock websockets
+    ws1 = MagicMock()
+    ws1.accept = AsyncMock()
+    ws1.send_json = AsyncMock()
+
+    ws2 = MagicMock()
+    ws2.accept = AsyncMock()
+    ws2.send_json = AsyncMock()
+
+    # Connect them
+    asyncio.run(mock_manager.connect(100, ws1))
+    asyncio.run(mock_manager.connect(100, ws2))
+
+    assert len(mock_manager.active_connections[100]) == 2
+
+    # Mock ws1 to fail on send_json
+    ws1.send_json.side_effect = Exception("Connection closed")
+
+    # Broadcast message
+    asyncio.run(mock_manager.broadcast_to_debate(100, {"msg": "hello"}))
+
+    # ws1 should be removed, ws2 should remain
+    assert ws1 not in mock_manager.active_connections.get(100, [])
+    assert ws2 in mock_manager.active_connections.get(100, [])
+    assert len(mock_manager.active_connections[100]) == 1
+
+    # Now mock ws2 to fail
+    ws2.send_json.side_effect = Exception("Connection closed")
+    asyncio.run(mock_manager.broadcast_to_debate(100, {"msg": "hello"}))
+
+    # Since all connections in debate 100 failed, the debate key should be cleaned up completely
+    assert 100 not in mock_manager.active_connections
+
+def test_websocket_exception_cleanup():
+    from app.services.socket_service import manager
+
+    # Check that debate 999 doesn't have connections initially
+    assert 999 not in manager.active_connections
+
+    with client.websocket_connect("/ws/debate/999") as websocket:
+        # Check connection is registered
+        assert 999 in manager.active_connections
+        assert len(manager.active_connections[999]) == 1
+
+    # After exiting the context block, the WebSocket disconnects
+    # Check connection was cleaned up
+    assert 999 not in manager.active_connections
 
 def test_cryptographic_anonymity():
     token = create_test_token()
