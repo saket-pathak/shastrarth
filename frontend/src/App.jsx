@@ -2,6 +2,7 @@ import React from 'react';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import AppRoutes from './router';
+import AiAssistantChat from './components/common/AiAssistantChat';
 import { AuthProvider } from './context/AuthContext';
 import { DebateProvider } from './context/DebateContext';
 import useAuth from './hooks/useAuth';
@@ -19,6 +20,7 @@ function MainLayout() {
           <AppRoutes />
         </main>
         <Footer />
+        <AiAssistantChat />
       </div>
     </div>
   );

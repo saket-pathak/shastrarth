@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Depends
 from app.schemas.debate import DebateRequest
-from app.services.ai_service import generate_argument, evaluate_debate, suggest_community
+from app.services.ai_service import generate_argument, evaluate_debate, suggest_community, chat_with_assistant
 from pydantic import BaseModel
+from typing import List, Optional
 
 router = APIRouter(prefix="/ai", tags=["AI"])
 
@@ -12,6 +13,15 @@ class EvaluationRequest(BaseModel):
 class SuggestCommunityRequest(BaseModel):
     topics: str
     level: str
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+class AssistantChatRequest(BaseModel):
+    message: str
+    history: List[ChatMessage] = []
+    current_path: str = "/"
 
 @router.post("/generate")
 def generate(data: DebateRequest):
@@ -27,4 +37,11 @@ def evaluate(data: EvaluationRequest):
 def suggest_community_route(data: SuggestCommunityRequest):
     suggestion = suggest_community(data.topics, data.level)
     return {"suggestion": suggestion}
+
+@router.post("/assistant")
+def assistant_chat(data: AssistantChatRequest):
+    # Convert list of ChatMessage pydantic objects to dicts
+    history_dicts = [{"role": msg.role, "content": msg.content} for msg in data.history]
+    result = chat_with_assistant(data.message, history_dicts, data.current_path)
+    return result
 

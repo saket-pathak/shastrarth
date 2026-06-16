@@ -328,3 +328,32 @@ def test_fact_check_challenge():
     assert challenge_res2.status_code == 200
     data2 = challenge_res2.json()
     assert data2["fact_check_status"] == "Verified"
+
+def test_ai_assistant():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Test general help question
+    payload1 = {
+        "message": "how does the fact check feature work?",
+        "history": [],
+        "current_path": "/"
+    }
+    res1 = client.post("/ai/assistant", json=payload1, headers=headers)
+    assert res1.status_code == 200
+    data1 = res1.json()
+    assert "reply" in data1
+    assert "navigate_to" in data1
+    assert data1["navigate_to"] is None
+    
+    # 2. Test relocation intent (e.g. going to leaderboard)
+    payload2 = {
+        "message": "can you take me to the leaderboard page?",
+        "history": [{"role": "user", "content": "hello"}],
+        "current_path": "/profile"
+    }
+    res2 = client.post("/ai/assistant", json=payload2, headers=headers)
+    assert res2.status_code == 200
+    data2 = res2.json()
+    assert "reply" in data2
+    assert data2["navigate_to"] == "/leaderboard"

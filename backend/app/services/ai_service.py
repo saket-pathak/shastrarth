@@ -350,4 +350,97 @@ def evaluate_fact_check_challenge(argument_content: str, initial_verdict: str, c
         "updated_status": updated_status
     }
 
+def chat_with_assistant(user_message: str, history: list, current_path: str) -> dict:
+    import json
+    client = get_openai_client()
+    
+    # Formulate conversational prompt with instructions
+    system_prompt = """
+    You are the Shastrarth AI Concierge, a helpful, professional chatbot assistant designed to onboard new users, guide them around the Shastrarth debate platform, and resolve any questions or issues.
+    
+    Key Platform Features:
+    1. Debate Rooms (/topics): Browse existing debate topics or start new debate chambers.
+    2. Cognitive Leaderboard (/leaderboard): Ranks users by reputation points calculated from logical rigor. Points: +50 per argument, +100 for Verified fact-checks, -150 for Disputed claims, -100 for Flagged arguments.
+    3. AI Argument Generator (/ai-generate): Helps users brainstorm and generate high-quality logical arguments in favor or against any topic.
+    4. Profile Page (/profile): Manage personal stats, view flags received, logic ratings, and default playlists.
+    5. Playlists & Watch Later: Bookmark debates and manage playlists.
+    6. Empirical AI Fact-Checking: Arguments can be fact-checked by clicking the Fact Check button. Shows structured references/proofs and verification search links.
+    7. Fact-Check Challenges: Users can chat with the AI referee inside an argument to challenge fact-checks using proof links.
+    8. Cryptographic Zero-Linkage Anonymity: Allows posting arguments anonymously. Sets user_id to NULL while maintaining reputation stats securely using a salted SHA256 hash.
+    
+    Navigation Rules:
+    If the user wants to go to a page, navigate somewhere, or asks where to find a feature, you can suggest a redirect by providing the correct path in "navigate_to".
+    Allowed paths:
+    - "/" (Home Page)
+    - "/topics" (Debate Topics & Active Rooms)
+    - "/leaderboard" (Reputation Leaderboard)
+    - "/ai-generate" (AI Debate Generation)
+    - "/profile" (User Profile & Stats)
+    - "/activity" (User Activity Log)
+    - "/dashboard" (Personal/Public Dashboard)
+    
+    Response Format:
+    You MUST return the response strictly as a JSON object with this structure (no markdown formatting, no code block backticks):
+    {
+      "reply": "<your welcoming, concise and professional response>",
+      "navigate_to": "<optional path to redirect, or null>"
+    }
+    """
+    
+    messages = [{"role": "system", "content": system_prompt}]
+    for msg in history:
+        messages.append({"role": msg.get("role", "user"), "content": msg.get("content", "")})
+    
+    messages.append({
+        "role": "user", 
+        "content": f"User query: \"{user_message}\"\nCurrent Path: \"{current_path}\""
+    })
+    
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=messages,
+                response_format={"type": "json_object"}
+            )
+            return json.loads(response.choices[0].message.content)
+        except Exception:
+            pass
+            
+    # Mock fallback logic based on keywords
+    text = user_message.lower()
+    navigate_to = None
+    
+    if "leaderboard" in text or "rank" in text or "points" in text or "badge" in text or "reputation" in text:
+        reply = "I can guide you to our Reputation Leaderboard where you can see who leads in logical rigor and debate performance."
+        navigate_to = "/leaderboard"
+    elif "profile" in text or "stats" in text or "my flags" in text or "logic rating" in text or "user" in text:
+        reply = "You can view your stats, logic rating, and flags received on your Profile Page."
+        navigate_to = "/profile"
+    elif "topics" in text or "debate rooms" in text or "rooms" in text or "chamber" in text or "list" in text:
+        reply = "I'll take you to the Debate Topics page where you can join ongoing discussions or create a new debate room."
+        navigate_to = "/topics"
+    elif "generate" in text or "create argument" in text or "brainstorm" in text or "ai helper" in text:
+        reply = "You can use our AI-powered Debate Generator to brainstorm and construct persuasive arguments."
+        navigate_to = "/ai-generate"
+    elif "activity" in text or "log" in text or "recent" in text or "history" in text:
+        reply = "To see your latest debate postings, voting history, and alerts, head over to the Activity Log page."
+        navigate_to = "/activity"
+    elif "dashboard" in text or "overview" in text:
+        reply = "Let me redirect you to the main Dashboard for an overview of your active debates."
+        navigate_to = "/dashboard"
+    elif "home" in text or "welcome" in text:
+        reply = "Redirecting you back to the Shastrarth homepage."
+        navigate_to = "/"
+    elif "fact" in text or "check" in text or "evidence" in text or "proof" in text:
+        reply = "Shastrarth features an empirical AI Fact-Checking system. Click the 'Fact Check' button on any argument card to inspect its claims, references, and search links. You can even challenge the AI referee with counter-evidence!"
+    elif "anonymous" in text or "privacy" in text or "zero-linkage" in text or "salted" in text:
+        reply = "Our cryptographic Zero-Linkage anonymity system shields your identity by storing no linkage to your user ID when posting anonymously. Instead, we use a salted SHA256 hash to credit your points and flags safely."
+    elif "playlist" in text or "watch later" in text or "bookmark" in text:
+        reply = "You can bookmark debates by toggling the watch-later icon. Playlists are persisted to SQLite so you can access them from any device."
+    else:
+        reply = "Hello! I am the Shastrarth AI Concierge. I can help you learn about features like AI fact-checking, anonymous posting, logic ratings, or direct you to pages like the Leaderboard, AI Generator, or your Profile stats. How can I assist you today?"
+        
+    return {"reply": reply, "navigate_to": navigate_to}
+
 
