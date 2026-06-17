@@ -28,6 +28,7 @@ export default function ArgumentCard({ arg }) {
   const [credibilityBreakdown, setCredibilityBreakdown] = useState(arg.credibility_breakdown);
   const [showCredibilityDetails, setShowCredibilityDetails] = useState(false);
   const [detectedFallacies, setDetectedFallacies] = useState(arg.detected_fallacies);
+  const [sourcesReputation, setSourcesReputation] = useState(arg.sources_reputation);
 
   useEffect(() => {
     setIsFlagged(arg.is_flagged);
@@ -40,6 +41,7 @@ export default function ArgumentCard({ arg }) {
     setCredibilityScore(arg.credibility_score);
     setCredibilityBreakdown(arg.credibility_breakdown);
     setDetectedFallacies(arg.detected_fallacies);
+    setSourcesReputation(arg.sources_reputation);
   }, [
     arg.is_flagged,
     arg.flag_reason,
@@ -50,7 +52,8 @@ export default function ArgumentCard({ arg }) {
     arg.fact_check_challenge_history,
     arg.credibility_score,
     arg.credibility_breakdown,
-    arg.detected_fallacies
+    arg.detected_fallacies,
+    arg.sources_reputation
   ]);
 
   const isPro = arg.stance === 'pro';
@@ -445,7 +448,124 @@ export default function ArgumentCard({ arg }) {
             return null;
           }
         })()}
-
+        {sourcesReputation && (() => {
+          try {
+            const list = typeof sourcesReputation === 'string' ? JSON.parse(sourcesReputation) : sourcesReputation;
+            if (!list || list.length === 0) return null;
+            
+            const getCategoryStyle = (category) => {
+              switch (category) {
+                case 'Research Paper':
+                  return {
+                    color: 'var(--color-accent)',
+                    bg: 'rgba(52, 211, 153, 0.08)',
+                    border: 'rgba(52, 211, 153, 0.2)'
+                  };
+                case 'Government Data':
+                  return {
+                    color: 'var(--color-primary)',
+                    bg: 'rgba(16, 185, 129, 0.08)',
+                    border: 'rgba(16, 185, 129, 0.2)'
+                  };
+                case 'News Article':
+                  return {
+                    color: 'var(--color-warning)',
+                    bg: 'rgba(251, 191, 36, 0.08)',
+                    border: 'rgba(251, 191, 36, 0.2)'
+                  };
+                case 'Blog':
+                  return {
+                    color: 'var(--text-secondary)',
+                    bg: 'rgba(255, 255, 255, 0.05)',
+                    border: 'var(--glass-border)'
+                  };
+                case 'Social Media Post':
+                default:
+                  return {
+                    color: 'var(--color-danger)',
+                    bg: 'rgba(248, 113, 113, 0.08)',
+                    border: 'rgba(248, 113, 113, 0.2)'
+                  };
+              }
+            };
+            
+            return (
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                marginBottom: '16px',
+                borderRadius: '10px',
+                border: '1px solid var(--glass-border)',
+                background: 'rgba(7, 11, 8, 0.4)',
+                padding: '14px 18px',
+                boxShadow: '0 4px 15px rgba(0, 0, 0, 0.15)'
+              }}>
+                <strong style={{ color: 'var(--color-primary)', display: 'block', fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '4px', letterSpacing: '0.5px' }}>
+                  Cited Sources Reputation
+                </strong>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {list.map((item, idx) => {
+                    const cStyle = getCategoryStyle(item.category);
+                    
+                    return (
+                      <div key={idx} style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        background: 'rgba(255, 255, 255, 0.01)',
+                        border: '1px solid rgba(255, 255, 255, 0.03)',
+                        borderRadius: '8px',
+                        padding: '10px 12px'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                          <span style={{ fontWeight: 700, fontSize: '0.825rem', color: 'var(--text-primary)' }}>
+                            {item.source_name}
+                          </span>
+                          
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              color: cStyle.color,
+                              backgroundColor: cStyle.bg,
+                              border: `1px solid ${cStyle.border}`,
+                              textTransform: 'uppercase'
+                            }}>
+                              {item.category}
+                            </span>
+                            
+                            <span style={{
+                              fontSize: '0.65rem',
+                              fontWeight: 800,
+                              padding: '1px 6px',
+                              borderRadius: '4px',
+                              color: item.trust_score >= 80 ? 'var(--color-accent)' : item.trust_score >= 50 ? 'var(--color-warning)' : 'var(--color-danger)',
+                              backgroundColor: 'rgba(255,255,255,0.03)',
+                              border: '1px solid var(--glass-border)'
+                            }}>
+                              Score: {item.trust_score}/100
+                            </span>
+                          </div>
+                        </div>
+                        
+                        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                          {item.description}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          } catch (e) {
+            console.error("Failed to parse sources reputation:", e);
+            return null;
+          }
+        })()}
         {showCredibilityDetails && credibilityBreakdown && (
           <div style={{
             padding: '14px 18px',

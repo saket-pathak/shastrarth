@@ -672,6 +672,120 @@ def detect_fallacies(content: str) -> list:
         })
         
     return detected
+
+def analyze_sources_reputation(content: str) -> list:
+    import json
+    client = get_openai_client()
+    
+    prompt = f"""
+    Analyze the following argument, extract any cited sources/references (e.g. journals, news outlets, organizations, databases, blogs, websites, social platforms), classify each source, and provide a trust score.
+    Argument: {content}
+
+    You MUST classify each source into one of these 5 categories:
+    - Research Paper (peer-reviewed scientific journals, e.g. Nature, Science, Lancet)
+    - Government Data (official stats, official reports, government websites, WHO, CDC, NASA, NOAA)
+    - News Article (verified mainstream media, e.g. NYT, BBC, Reuters, AP, CNN)
+    - Blog (individual opinions, Medium, Substack, blog posts)
+    - Social Media Post (unverified comments, Twitter/X, Reddit, Facebook)
+
+    Assign the corresponding trust level and trust score:
+    - Research Paper: High Trust (95)
+    - Government Data: High Trust (90)
+    - News Article: Medium Trust (75)
+    - Blog: Low-Medium Trust (45)
+    - Social Media Post: Low Trust (15)
+
+    You MUST return the response strictly as a JSON object with a single key "sources" containing the array of analyzed sources (no extra formatting or markdown blocks):
+    {{
+      "sources": [
+        {{
+          "source_name": "<name of the source, e.g., Nature, BBC, CDC, Twitter>",
+          "category": "Research Paper" | "Government Data" | "News Article" | "Blog" | "Social Media Post",
+          "trust_level": "High Trust" | "Medium Trust" | "Low-Medium Trust" | "Low Trust",
+          "trust_score": <integer 15 | 45 | 75 | 90 | 95>,
+          "description": "<brief explanation of why this classification and score is given>"
+        }}
+      ]
+    }}
+    If no sources are mentioned, return the array empty [].
+    """
+    
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(response.choices[0].message.content)
+            return data.get("sources", [])
+        except Exception:
+            pass
+
+    # High-quality fallback heuristic parser
+    import re
+    sources = []
+    content_lower = content.lower()
+    
+    # Define heuristic sources
+    rules = [
+        {
+            "category": "Research Paper",
+            "trust_level": "High Trust",
+            "trust_score": 95,
+            "patterns": [r"nature(?:\.com)?", r"science(?:\.org)?", r"nejm", r"lancet", r"arxiv", r"ieee", r"academic journal", r"peer-reviewed study", r"journal article"],
+            "names": ["Nature", "Science Journal", "NEJM", "The Lancet", "arXiv", "IEEE", "Academic Journal", "Peer-reviewed Study", "Journal Article"],
+            "desc": "Peer-reviewed academic research publication."
+        },
+        {
+            "category": "Government Data",
+            "trust_level": "High Trust",
+            "trust_score": 90,
+            "patterns": [r"\.gov", r"who(?:\.int)?", r"cdc", r"nasa", r"noaa", r"united nations", r"un\.org", r"official data", r"government report", r"census bureau"],
+            "names": ["Government Portal", "World Health Organization", "CDC", "NASA", "NOAA", "United Nations", "UN Portal", "Official Data Source", "Government Report", "Census Bureau"],
+            "desc": "Official government agency statistics or health report."
+        },
+        {
+            "category": "News Article",
+            "trust_level": "Medium Trust",
+            "trust_score": 75,
+            "patterns": [r"nytimes", r"bbc", r"reuters", r"ap news", r"apnews", r"cnn", r"guardian", r"wsj", r"wall street journal", r"news article", r"reporter", r"daily news"],
+            "names": ["New York Times", "BBC News", "Reuters", "Associated Press", "AP News", "CNN", "The Guardian", "Wall Street Journal", "WSJ", "News Article", "News Reporter", "Daily News"],
+            "desc": "Mainstream verified journalistic news outlet."
+        },
+        {
+            "category": "Blog",
+            "trust_level": "Low-Medium Trust",
+            "trust_score": 45,
+            "patterns": [r"medium\.com", r"substack", r"blogspot", r"wordpress", r"blog post", r"opinion piece", r"individual blog"],
+            "names": ["Medium Blog", "Substack Publication", "Blogspot Blog", "WordPress Blog", "Blog Post", "Opinion Piece", "Personal Blog"],
+            "desc": "Informal opinion-based writing or personal blog."
+        },
+        {
+            "category": "Social Media Post",
+            "trust_level": "Low Trust",
+            "trust_score": 15,
+            "patterns": [r"twitter", r"x\.com", r"facebook", r"reddit", r"linkedin", r"tiktok", r"instagram", r"tweet", r"social media post", r"user comment"],
+            "names": ["Twitter/X", "X.com", "Facebook Post", "Reddit Comment", "LinkedIn Post", "TikTok Video", "Instagram Post", "Twitter Tweet", "Social Media Post", "User Comment"],
+            "desc": "Unverified social media comment with no editorial review."
+        }
+    ]
+    
+    for rule in rules:
+        for p_idx, pat in enumerate(rule["patterns"]):
+            if re.search(pat, content_lower):
+                matched_name = rule["names"][p_idx]
+                if not any(s["source_name"] == matched_name for s in sources):
+                    sources.append({
+                        "source_name": matched_name,
+                        "category": rule["category"],
+                        "trust_level": rule["trust_level"],
+                        "trust_score": rule["trust_score"],
+                        "description": rule["desc"]
+                    })
+                break
+                
+    return sources
         
 
 

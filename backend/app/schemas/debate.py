@@ -38,6 +38,7 @@ class ArgumentResponse(BaseModel):
     credibility_score: Optional[int] = None
     credibility_breakdown: Optional[str] = None
     detected_fallacies: Optional[str] = None
+    sources_reputation: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

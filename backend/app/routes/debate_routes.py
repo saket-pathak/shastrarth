@@ -152,6 +152,17 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
             except Exception:
                 pass
 
+        # Lazy-load/lazy-calculate sources if not set
+        if arg.sources_reputation is None:
+            from app.services.ai_service import analyze_sources_reputation
+            import json
+            try:
+                sources = analyze_sources_reputation(arg.content)
+                arg.sources_reputation = json.dumps(sources)
+                db.commit()
+            except Exception:
+                pass
+
         response_args.append(ArgumentResponse(
             id=arg.id,
             debate_id=arg.debate_id,
@@ -169,7 +180,8 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
             is_anonymous=bool(arg.is_anonymous),
             credibility_score=arg.credibility_score,
             credibility_breakdown=arg.credibility_breakdown,
-            detected_fallacies=arg.detected_fallacies
+            detected_fallacies=arg.detected_fallacies,
+            sources_reputation=arg.sources_reputation
         ))
     return response_args
 
@@ -241,7 +253,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         is_anonymous=bool(new_arg.is_anonymous),
         credibility_score=new_arg.credibility_score,
         credibility_breakdown=new_arg.credibility_breakdown,
-        detected_fallacies=new_arg.detected_fallacies
+        detected_fallacies=new_arg.detected_fallacies,
+        sources_reputation=new_arg.sources_reputation
     )
     
     # Broadcast WebSocket update

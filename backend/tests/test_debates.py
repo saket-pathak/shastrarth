@@ -413,3 +413,34 @@ def test_argument_fallacy_detection():
     args_list = get_res.json()
     assert len(args_list) > 0
     assert args_list[0]["detected_fallacies"] == arg_data["detected_fallacies"]
+
+def test_argument_source_reputation():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Source Reputation Test Debate", "description": "Analyzing sources"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post an argument containing references to Nature and BBC
+    content = "According to Nature article and reported by BBC news, the data is verified."
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": content, "stance": "pro"}, headers=headers)
+    assert arg_res.status_code in [200, 201]
+    arg_data = arg_res.json()
+    assert "sources_reputation" in arg_data
+    assert arg_data["sources_reputation"] is not None
+    
+    import json
+    sources = json.loads(arg_data["sources_reputation"])
+    assert len(sources) > 0
+    categories = [s["category"] for s in sources]
+    assert "Research Paper" in categories
+    assert "News Article" in categories
+
+    # 3. Retrieve arguments and verify fields are present
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    assert len(args_list) > 0
+    assert args_list[0]["sources_reputation"] == arg_data["sources_reputation"]

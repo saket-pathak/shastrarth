@@ -33,7 +33,8 @@ def run_migrations():
             ("fact_check_challenge_history", "VARCHAR"),
             ("credibility_score", "INTEGER"),
             ("credibility_breakdown", "VARCHAR"),
-            ("detected_fallacies", "VARCHAR")
+            ("detected_fallacies", "VARCHAR"),
+            ("sources_reputation", "VARCHAR")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE arguments ADD COLUMN {col_name} {col_type}"))

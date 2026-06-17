@@ -22,3 +22,4 @@ class Argument(Base):
     credibility_score = Column(Integer, nullable=True)
     credibility_breakdown = Column(String, nullable=True)
     detected_fallacies = Column(String, nullable=True)
+    sources_reputation = Column(String, nullable=True)
