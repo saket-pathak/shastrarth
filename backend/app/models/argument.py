@@ -23,3 +23,4 @@ class Argument(Base):
     credibility_breakdown = Column(String, nullable=True)
     detected_fallacies = Column(String, nullable=True)
     sources_reputation = Column(String, nullable=True)
+    parent_id = Column(Integer, ForeignKey("arguments.id"), nullable=True)

@@ -19,6 +19,7 @@ class ArgumentCreate(BaseModel):
     stance: str  # 'pro' or 'con'
     username: Optional[str] = None
     is_anonymous: Optional[bool] = False
+    parent_id: Optional[int] = None
 
 class ArgumentResponse(BaseModel):
     id: int
@@ -39,6 +40,7 @@ class ArgumentResponse(BaseModel):
     credibility_breakdown: Optional[str] = None
     detected_fallacies: Optional[str] = None
     sources_reputation: Optional[str] = None
+    parent_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 

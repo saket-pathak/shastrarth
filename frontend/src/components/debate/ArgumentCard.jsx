@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert, Flag, HelpCircle, Loader2, Lock, BookOpen, ExternalLink, AlertTriangle } from 'lucide-react';
+import { ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert, Flag, HelpCircle, Loader2, Lock, BookOpen, ExternalLink, AlertTriangle, MessageSquare } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import { request } from '../../services/api';
 
@@ -29,6 +29,46 @@ export default function ArgumentCard({ arg }) {
   const [showCredibilityDetails, setShowCredibilityDetails] = useState(false);
   const [detectedFallacies, setDetectedFallacies] = useState(arg.detected_fallacies);
   const [sourcesReputation, setSourcesReputation] = useState(arg.sources_reputation);
+
+  // Reply state
+  const [showReplyForm, setShowReplyForm] = useState(false);
+  const [replyContent, setReplyContent] = useState('');
+  const [replyStance, setReplyStance] = useState('pro'); // 'pro' = Supporting Evidence, 'con' = Counter Evidence
+  const [replyAnonymous, setReplyAnonymous] = useState(false);
+  const [replySubmitting, setReplySubmitting] = useState(false);
+
+  const getStanceLabel = () => {
+    if (arg.parent_id) {
+      return arg.stance === 'pro' ? 'Supporting Evidence' : 'Counter Evidence';
+    } else {
+      return arg.stance === 'pro' ? 'Supporting Argument' : 'Opposing Argument';
+    }
+  };
+
+  const handlePostReply = async (e) => {
+    e.preventDefault();
+    if (!replyContent.trim()) return;
+
+    setReplySubmitting(true);
+    try {
+      await request(`/debates/${arg.debate_id}/arguments`, {
+        method: 'POST',
+        body: JSON.stringify({
+          content: replyContent,
+          stance: replyStance,
+          is_anonymous: replyAnonymous,
+          parent_id: arg.id,
+          devils_advocate: true
+        })
+      });
+      setReplyContent('');
+      setShowReplyForm(false);
+    } catch (err) {
+      console.error("Failed to post reply:", err);
+    } finally {
+      setReplySubmitting(false);
+    }
+  };
 
   useEffect(() => {
     setIsFlagged(arg.is_flagged);
@@ -102,7 +142,7 @@ export default function ArgumentCard({ arg }) {
                 textTransform: 'uppercase',
                 letterSpacing: '0.5px'
               }}>
-                {arg.stance === 'pro' ? 'Support' : 'Oppose'}
+                {getStanceLabel()}
               </span>
             </div>
           </div>
@@ -327,7 +367,7 @@ export default function ArgumentCard({ arg }) {
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
-              {arg.stance === 'pro' ? 'Support' : 'Oppose'}
+              {getStanceLabel()}
             </span>
 
             {(() => {
@@ -920,6 +960,29 @@ export default function ArgumentCard({ arg }) {
               <ThumbsDown size={15} />
             </button>
 
+            <button 
+              type="button"
+              onClick={() => setShowReplyForm(!showReplyForm)}
+              style={{
+                background: 'none', border: 'none', cursor: 'pointer',
+                color: showReplyForm ? 'var(--color-primary)' : 'var(--text-secondary)',
+                display: 'flex', alignItems: 'center', gap: '4px', padding: '6px',
+                transition: 'all 0.2s', borderRadius: '6px'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--text-primary)';
+                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.03)';
+              }}
+              onMouseLeave={(e) => {
+                if (!showReplyForm) e.currentTarget.style.color = 'var(--text-secondary)';
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+              title="Reply to this argument"
+            >
+              <MessageSquare size={14} />
+              <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>Reply</span>
+            </button>
+
             {!isFlagged && (
               <button
                 onClick={handleFlagClick}
@@ -1028,6 +1091,106 @@ export default function ArgumentCard({ arg }) {
             </button>
           )}
         </div>
+
+        {/* Inline Reply Form */}
+        {showReplyForm && (
+          <form onSubmit={handlePostReply} style={{
+            marginTop: '16px',
+            paddingTop: '16px',
+            borderTop: '1px solid rgba(255,255,255,0.08)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px'
+          }}>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setReplyStance('pro')}
+                style={{
+                  flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid', cursor: 'pointer',
+                  backgroundColor: replyStance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.03)',
+                  borderColor: replyStance === 'pro' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(16, 185, 129, 0.12)',
+                  color: replyStance === 'pro' ? '#030604' : 'var(--color-success)',
+                  fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', transition: 'all 0.2s',
+                }}
+              >
+                Supporting Evidence
+              </button>
+              <button
+                type="button"
+                onClick={() => setReplyStance('con')}
+                style={{
+                  flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid', cursor: 'pointer',
+                  backgroundColor: replyStance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.03)',
+                  borderColor: replyStance === 'con' ? 'rgba(248, 113, 113, 0.4)' : 'rgba(248, 113, 113, 0.12)',
+                  color: replyStance === 'con' ? '#030604' : 'var(--color-danger)',
+                  fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', transition: 'all 0.2s',
+                }}
+              >
+                Counter Evidence
+              </button>
+            </div>
+
+            <textarea
+              value={replyContent}
+              onChange={(e) => setReplyContent(e.target.value)}
+              placeholder={`Write your ${replyStance === 'pro' ? 'supporting evidence' : 'counter evidence'} here...`}
+              rows={3}
+              style={{
+                width: '100%',
+                background: 'rgba(0,0,0,0.2)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '8px',
+                color: 'var(--text-primary)',
+                fontSize: '0.85rem',
+                padding: '10px 12px',
+                outline: 'none',
+                resize: 'none',
+                fontFamily: 'inherit'
+              }}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <input
+                  type="checkbox"
+                  id={`anon-reply-${arg.id}`}
+                  checked={replyAnonymous}
+                  onChange={(e) => setReplyAnonymous(e.target.checked)}
+                  style={{ cursor: 'pointer' }}
+                />
+                <label htmlFor={`anon-reply-${arg.id}`} style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', cursor: 'pointer', userSelect: 'none' }}>
+                  Post Anonymously 🔒
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => { setShowReplyForm(false); setReplyContent(''); }}
+                  style={{
+                    background: 'none', border: 'none', color: 'var(--text-secondary)',
+                    cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, padding: '6px 12px'
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={replySubmitting || !replyContent.trim()}
+                  style={{
+                    backgroundColor: 'var(--color-primary)', border: 'none', borderRadius: '6px',
+                    color: '#030604', cursor: replyContent.trim() ? 'pointer' : 'not-allowed',
+                    fontSize: '0.8rem', fontWeight: 700, padding: '6px 14px',
+                    opacity: replyContent.trim() ? 1 : 0.6, display: 'flex', alignItems: 'center', gap: '4px'
+                  }}
+                >
+                  {replySubmitting ? 'Posting...' : 'Post Reply'}
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

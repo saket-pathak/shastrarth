@@ -181,7 +181,8 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
             credibility_score=arg.credibility_score,
             credibility_breakdown=arg.credibility_breakdown,
             detected_fallacies=arg.detected_fallacies,
-            sources_reputation=arg.sources_reputation
+            sources_reputation=arg.sources_reputation,
+            parent_id=arg.parent_id
         ))
     return response_args
 
@@ -191,6 +192,7 @@ class ArgumentCreateInput(BaseModel):
     username: Optional[str] = None
     is_anonymous: Optional[bool] = False
     devils_advocate: Optional[bool] = True
+    parent_id: Optional[int] = None
 
 @router.post("/{debate_id}/arguments", response_model=ArgumentResponse)
 async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, request: Request, db: Session = Depends(get_db)):
@@ -226,7 +228,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         content=arg_data.content,
         stance=arg_data.stance,
         username=req_username,
-        is_anonymous=is_anon
+        is_anonymous=is_anon,
+        parent_id=arg_data.parent_id
     )
     new_arg = create_argument(
         db, 
@@ -255,7 +258,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         credibility_score=new_arg.credibility_score,
         credibility_breakdown=new_arg.credibility_breakdown,
         detected_fallacies=new_arg.detected_fallacies,
-        sources_reputation=new_arg.sources_reputation
+        sources_reputation=new_arg.sources_reputation,
+        parent_id=new_arg.parent_id
     )
     
     # Broadcast WebSocket update
@@ -274,7 +278,7 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         from app.services.debate_service import get_arguments_by_debate
         from app.services.ai_service import generate_argument
         
-        arguments = get_arguments_by_debate(db, debate_id)
+        arguments = [a for a in get_arguments_by_debate(db, debate_id) if a.parent_id == arg_data.parent_id]
         if len(arguments) >= 3:
             last_three = arguments[-3:]
             stances = [a.stance for a in last_three]
@@ -299,7 +303,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
                     content=devils_content,
                     stance=opposite_stance,
                     username="Devil's Advocate (AI)",
-                    is_anonymous=False
+                    is_anonymous=False,
+                    parent_id=arg_data.parent_id
                 )
                 new_arg_da = create_argument(
                     db,
@@ -328,7 +333,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
                     credibility_score=new_arg_da.credibility_score,
                     credibility_breakdown=new_arg_da.credibility_breakdown,
                     detected_fallacies=new_arg_da.detected_fallacies,
-                    sources_reputation=new_arg_da.sources_reputation
+                    sources_reputation=new_arg_da.sources_reputation,
+                    parent_id=new_arg_da.parent_id
                 )
                 
                 try:

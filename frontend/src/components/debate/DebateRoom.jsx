@@ -9,6 +9,49 @@ import { request } from '../../services/api';
 import { DonutChart, RadarChart } from '../common/Charts';
 import useSocket from '../../hooks/useSocket';
 
+const ArgumentNode = ({ node, depth = 0 }) => {
+  const maxDepth = 4;
+  const indent = depth > 0 ? (depth <= maxDepth ? 28 : 10) : 0;
+  
+  return (
+    <div style={{ position: 'relative', marginLeft: `${indent}px`, marginTop: depth > 0 ? '12px' : '20px' }}>
+      {depth > 0 && (
+        <div style={{
+          position: 'absolute',
+          left: `-${indent - 10}px`,
+          top: '-8px',
+          height: '32px',
+          width: `${indent - 10}px`,
+          borderLeft: depth <= maxDepth ? '2px dashed rgba(255, 255, 255, 0.12)' : 'none',
+          borderBottom: '2px dashed rgba(255, 255, 255, 0.12)',
+          borderBottomLeftRadius: '8px',
+          pointerEvents: 'none'
+        }} />
+      )}
+      
+      <ArgumentCard arg={node} />
+      
+      {node.children && node.children.length > 0 && (
+        <div style={{
+          position: 'absolute',
+          left: '20px',
+          top: '60px',
+          bottom: '24px',
+          borderLeft: '2px dashed rgba(255, 255, 255, 0.08)',
+          pointerEvents: 'none'
+        }} />
+      )}
+      
+      {node.children && node.children.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          {node.children.map(child => (
+            <ArgumentNode key={child.id || `typing-${child.username}`} node={child} depth={depth + 1} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export default function DebateRoom({ debate, user }) {
   const [argumentsList, setArgumentsList] = useState([
@@ -295,19 +338,52 @@ export default function DebateRoom({ debate, user }) {
     { username: 'Turing', stance: 'con' }
   ];
 
-  const getSortedArguments = () => {
-    const typingArgs = argumentsList.filter(a => a.isTyping);
-    const regularArgs = argumentsList.filter(a => !a.isTyping);
+  const buildTree = (list) => {
+    const map = {};
+    const roots = [];
     
-    if (sortBy === 'credibility') {
-      regularArgs.sort((a, b) => {
-        const scoreA = a.credibility_score !== undefined && a.credibility_score !== null ? a.credibility_score : -1;
-        const scoreB = b.credibility_score !== undefined && b.credibility_score !== null ? b.credibility_score : -1;
-        return scoreB - scoreA;
+    list.forEach(item => {
+      map[item.id] = { ...item, children: [] };
+    });
+    
+    list.forEach(item => {
+      const mappedItem = map[item.id];
+      if (item.parent_id) {
+        const parent = map[item.parent_id];
+        if (parent) {
+          parent.children.push(mappedItem);
+        } else {
+          roots.push(mappedItem);
+        }
+      } else {
+        roots.push(mappedItem);
+      }
+    });
+    
+    const sortNodes = (nodes) => {
+      nodes.sort((a, b) => {
+        if (a.isTyping && !b.isTyping) return 1;
+        if (!a.isTyping && b.isTyping) return -1;
+        
+        if (sortBy === 'credibility') {
+          const scoreA = a.credibility_score !== undefined && a.credibility_score !== null ? a.credibility_score : -1;
+          const scoreB = b.credibility_score !== undefined && b.credibility_score !== null ? b.credibility_score : -1;
+          if (scoreB !== scoreA) {
+            return scoreB - scoreA;
+          }
+        }
+        return a.id - b.id;
       });
-    }
+      
+      nodes.forEach(node => {
+        if (node.children && node.children.length > 0) {
+          sortNodes(node.children);
+        }
+      });
+    };
     
-    return [...regularArgs, ...typingArgs];
+    sortNodes(roots);
+    return roots;
   };
 
   const totalVotes = pollVotes.pro + pollVotes.con + pollVotes.undecided;
@@ -409,9 +485,9 @@ export default function DebateRoom({ debate, user }) {
             </div>
           </div>
           
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {getSortedArguments().map((arg) => (
-              <ArgumentCard key={arg.id || `typing-${arg.username}`} arg={arg} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {buildTree(argumentsList).map((rootNode) => (
+              <ArgumentNode key={rootNode.id || `typing-${rootNode.username}`} node={rootNode} />
             ))}
           </div>
         </div>

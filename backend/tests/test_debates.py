@@ -471,3 +471,63 @@ def test_devils_advocate():
     da_args = [a for a in args_list if a["username"] == "Devil's Advocate (AI)"]
     assert len(da_args) > 0
     assert da_args[0]["stance"] == "con"
+
+def test_threaded_arguments():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create debate
+    debate_res = client.post("/debates", json={"title": "Threaded Arguments Test", "description": "Tree hierarchy"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    
+    # 2. Post root claim
+    root_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Root claim about space exploration.", "stance": "pro"}, headers=headers)
+    assert root_res.status_code in [200, 201]
+    root_id = root_res.json()["id"]
+    
+    # 3. Reply to root claim (stance 'con' for counter-evidence)
+    reply_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "It is too expensive with high risk.", "stance": "con", "parent_id": root_id}, headers=headers)
+    assert reply_res.status_code in [200, 201]
+    reply_data = reply_res.json()
+    assert reply_data["parent_id"] == root_id
+    
+    # 4. Fetch arguments and check tree linkage
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    args_list = get_res.json()
+    assert len(args_list) == 2
+    
+    root_arg = [a for a in args_list if a["id"] == root_id][0]
+    child_arg = [a for a in args_list if a["id"] == reply_data["id"]][0]
+    
+    assert root_arg["parent_id"] is None
+    assert child_arg["parent_id"] == root_id
+
+def test_threaded_devils_advocate():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    debate_res = client.post("/debates", json={"title": "Threaded Devils Advocate Test", "description": "Echo chamber prevention in threads"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    
+    # Post root claim
+    root_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Primary Claim", "stance": "pro"}, headers=headers)
+    root_id = root_res.json()["id"]
+    
+    # Post 3 consecutive replies under root_id with the 'pro' stance (supporting evidence)
+    client.post(f"/debates/{debate_id}/arguments", json={"content": "Evidence A.", "stance": "pro", "parent_id": root_id, "devils_advocate": True}, headers=headers)
+    client.post(f"/debates/{debate_id}/arguments", json={"content": "Evidence B.", "stance": "pro", "parent_id": root_id, "devils_advocate": True}, headers=headers)
+    
+    # The third reply should trigger a Devil's Advocate reply under that same parent thread!
+    res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Evidence C.", "stance": "pro", "parent_id": root_id, "devils_advocate": True}, headers=headers)
+    assert res.status_code in [200, 201]
+    
+    # Fetch arguments and verify Devil's Advocate reply
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    args_list = get_res.json()
+    
+    # We should have root (1) + 3 user replies (3) + 1 DA reply (1) = 5 arguments
+    assert len(args_list) >= 5
+    
+    da_args = [a for a in args_list if a["username"] == "Devil's Advocate (AI)" and a["parent_id"] == root_id]
+    assert len(da_args) > 0
+    assert da_args[0]["stance"] == "con"
