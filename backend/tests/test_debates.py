@@ -444,3 +444,30 @@ def test_argument_source_reputation():
     args_list = get_res.json()
     assert len(args_list) > 0
     assert args_list[0]["sources_reputation"] == arg_data["sources_reputation"]
+
+def test_devils_advocate():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Devils Advocate Test", "description": "Prevent echo chambers"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post 3 consecutive arguments in the 'pro' stance to trigger Devil's Advocate
+    client.post(f"/debates/{debate_id}/arguments", json={"content": "AI is extremely beneficial for efficiency.", "stance": "pro", "devils_advocate": True}, headers=headers)
+    client.post(f"/debates/{debate_id}/arguments", json={"content": "AI can analyze massive datasets quickly.", "stance": "pro", "devils_advocate": True}, headers=headers)
+    
+    # The third argument should trigger the Devil's Advocate!
+    res = client.post(f"/debates/{debate_id}/arguments", json={"content": "AI is critical for modern scientific progress.", "stance": "pro", "devils_advocate": True}, headers=headers)
+    assert res.status_code in [200, 201]
+
+    # 3. Retrieve arguments and verify that a 'con' argument from "Devil's Advocate (AI)" is present
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    
+    assert len(args_list) >= 4
+    da_args = [a for a in args_list if a["username"] == "Devil's Advocate (AI)"]
+    assert len(da_args) > 0
+    assert da_args[0]["stance"] == "con"

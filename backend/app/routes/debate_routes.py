@@ -190,6 +190,7 @@ class ArgumentCreateInput(BaseModel):
     stance: str
     username: Optional[str] = None
     is_anonymous: Optional[bool] = False
+    devils_advocate: Optional[bool] = True
 
 @router.post("/{debate_id}/arguments", response_model=ArgumentResponse)
 async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, request: Request, db: Session = Depends(get_db)):
@@ -267,6 +268,76 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         })
     except Exception:
         pass
+
+    # Check for Devil's Advocate trigger
+    if arg_data.devils_advocate and req_username not in ["Devil's Advocate (AI)", "Socrates-Bot (AI)"]:
+        from app.services.debate_service import get_arguments_by_debate
+        from app.services.ai_service import generate_argument
+        
+        arguments = get_arguments_by_debate(db, debate_id)
+        if len(arguments) >= 3:
+            last_three = arguments[-3:]
+            stances = [a.stance for a in last_three]
+            usernames = [a.username for a in last_three]
+            
+            bot_names = ["Devil's Advocate (AI)", "Socrates-Bot (AI)"]
+            if (len(set(stances)) == 1) and not any(u in bot_names for u in usernames):
+                consensus_stance = stances[0]
+                opposite_stance = "con" if consensus_stance == "pro" else "pro"
+                
+                # Generate opposing argument
+                topic_title = db_debate.title
+                devils_content = generate_argument(topic_title, opposite_stance)
+                
+                if not devils_content.startswith("[AI Fallback]"):
+                    devils_content = f"As the Devil's Advocate, I challenge the consensus. Even if we agree on the benefits, we must address the opposing concerns: {devils_content}"
+                else:
+                    devils_content = f"As the Devil's Advocate, I challenge the consensus. Opposing perspective: Over-reliance or unchecked adoption of this view raises serious concerns."
+                
+                arg_create_da = ArgumentCreate(
+                    debate_id=debate_id,
+                    content=devils_content,
+                    stance=opposite_stance,
+                    username="Devil's Advocate (AI)",
+                    is_anonymous=False
+                )
+                new_arg_da = create_argument(
+                    db,
+                    arg_create_da,
+                    user_id=None,
+                    username="Devil's Advocate (AI)",
+                    anonymous_hash=None,
+                    is_anonymous=False
+                )
+                
+                resp_da = ArgumentResponse(
+                    id=new_arg_da.id,
+                    debate_id=new_arg_da.debate_id,
+                    user_id=new_arg_da.user_id,
+                    username=new_arg_da.username,
+                    content=new_arg_da.content,
+                    stance=new_arg_da.stance,
+                    is_flagged=bool(new_arg_da.is_flagged),
+                    flag_reason=new_arg_da.flag_reason,
+                    is_fact_checked=bool(new_arg_da.is_fact_checked),
+                    fact_check_status=new_arg_da.fact_check_status,
+                    fact_check_details=new_arg_da.fact_check_details,
+                    fact_check_evidences=new_arg_da.fact_check_evidences,
+                    fact_check_challenge_history=new_arg_da.fact_check_challenge_history,
+                    is_anonymous=bool(new_arg_da.is_anonymous),
+                    credibility_score=new_arg_da.credibility_score,
+                    credibility_breakdown=new_arg_da.credibility_breakdown,
+                    detected_fallacies=new_arg_da.detected_fallacies,
+                    sources_reputation=new_arg_da.sources_reputation
+                )
+                
+                try:
+                    await manager.broadcast_to_debate(debate_id, {
+                        "type": "new_argument",
+                        "argument": json.loads(resp_da.model_dump_json())
+                    })
+                except Exception:
+                    pass
         
     return resp
 

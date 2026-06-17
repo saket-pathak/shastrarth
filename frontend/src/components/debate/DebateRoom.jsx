@@ -36,6 +36,7 @@ export default function DebateRoom({ debate, user }) {
   // Cryptographic anonymity state
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [sortBy, setSortBy] = useState('chronological');
+  const [aiDevilsAdvocate, setAiDevilsAdvocate] = useState(true);
 
   // Invite & Remind states
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -183,7 +184,8 @@ export default function DebateRoom({ debate, user }) {
         body: JSON.stringify({ 
           content: argObj.content, 
           stance: argObj.stance, 
-          is_anonymous: wasAnonymous 
+          is_anonymous: wasAnonymous,
+          devils_advocate: aiDevilsAdvocate
         })
       });
       setArgumentsList(prev => prev.map(a => a.id === tempId ? savedArg : a));
@@ -223,7 +225,12 @@ export default function DebateRoom({ debate, user }) {
         try {
           const savedBotArg = await request(`/debates/${debate.id}/arguments`, {
             method: 'POST',
-            body: JSON.stringify({ content: botContent, stance: oppositeStance, username: 'Socrates-Bot (AI)' })
+            body: JSON.stringify({ 
+              content: botContent, 
+              stance: oppositeStance, 
+              username: 'Socrates-Bot (AI)',
+              devils_advocate: false
+            })
           });
           setArgumentsList(prev => prev.map(arg => arg.id === typingId ? savedBotArg : arg));
         } catch (botErr) {
@@ -546,6 +553,34 @@ export default function DebateRoom({ debate, user }) {
                   position: 'absolute', content: '""', height: '16px', width: '16px',
                   left: isAnonymous ? '24px' : '3px', bottom: '3px',
                   backgroundColor: isAnonymous ? '#030604' : '#f4f6f5',
+                  transition: '.4s', borderRadius: '50%'
+                }} />
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Sparkles size={16} color="var(--color-primary)" style={{ fill: aiDevilsAdvocate ? 'rgba(16, 185, 129, 0.2)' : 'none' }} />
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Prevent Echo Chambers (Devil's Advocate) 😈</span>
+              </div>
+              
+              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={aiDevilsAdvocate} 
+                  onChange={(e) => setAiDevilsAdvocate(e.target.checked)} 
+                  style={{ opacity: 0, width: 0, height: 0 }} 
+                />
+                <span style={{
+                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                  backgroundColor: aiDevilsAdvocate ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
+                  transition: '.4s', borderRadius: '34px',
+                  boxShadow: aiDevilsAdvocate ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                }} />
+                <span style={{
+                  position: 'absolute', content: '""', height: '16px', width: '16px',
+                  left: aiDevilsAdvocate ? '24px' : '3px', bottom: '3px',
+                  backgroundColor: aiDevilsAdvocate ? '#030604' : '#f4f6f5',
                   transition: '.4s', borderRadius: '50%'
                 }} />
               </label>
