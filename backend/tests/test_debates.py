@@ -357,3 +357,59 @@ def test_ai_assistant():
     data2 = res2.json()
     assert "reply" in data2
     assert data2["navigate_to"] == "/leaderboard"
+
+def test_argument_credibility():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Credibility Test Debate", "description": "Analyzing credibility"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post an argument and verify credibility fields are populated
+    content = "According to an academic journal article from Nature https://nature.com/articles/123, research shows AI has a positive logical consistency."
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": content, "stance": "pro"}, headers=headers)
+    assert arg_res.status_code in [200, 201]
+    arg_data = arg_res.json()
+    assert "credibility_score" in arg_data
+    assert "credibility_breakdown" in arg_data
+    assert arg_data["credibility_score"] is not None
+    assert arg_data["credibility_score"] > 50
+
+    # 3. Retrieve arguments and verify fields are present
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    assert len(args_list) > 0
+    assert args_list[0]["credibility_score"] == arg_data["credibility_score"]
+
+def test_argument_fallacy_detection():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Fallacy Test Debate", "description": "Analyzing logical fallacies"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post an argument containing an obvious ad hominem attack
+    content = "You are a liar and clueless about science, so your argument is wrong."
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": content, "stance": "con"}, headers=headers)
+    assert arg_res.status_code in [200, 201]
+    arg_data = arg_res.json()
+    assert "detected_fallacies" in arg_data
+    assert arg_data["detected_fallacies"] is not None
+    
+    import json
+    fallacies = json.loads(arg_data["detected_fallacies"])
+    assert len(fallacies) > 0
+    types = [f["type"] for f in fallacies]
+    assert "Ad Hominem" in types
+
+    # 3. Retrieve arguments and verify fields are present
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    assert get_res.status_code == 200
+    args_list = get_res.json()
+    assert len(args_list) > 0
+    assert args_list[0]["detected_fallacies"] == arg_data["detected_fallacies"]

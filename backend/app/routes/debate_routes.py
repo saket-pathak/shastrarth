@@ -129,6 +129,29 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
         ret_user_id = None if arg.is_anonymous else arg.user_id
         ret_username = "Anonymous" if arg.is_anonymous else username
 
+        # Lazy-load/lazy-calculate credibility score if not set
+        if arg.credibility_score is None:
+            from app.services.ai_service import calculate_credibility_score
+            import json
+            try:
+                cred = calculate_credibility_score(arg.content)
+                arg.credibility_score = cred["total_score"]
+                arg.credibility_breakdown = json.dumps(cred)
+                db.commit()
+            except Exception:
+                pass
+
+        # Lazy-load/lazy-calculate fallacies if not set
+        if arg.detected_fallacies is None:
+            from app.services.ai_service import detect_fallacies
+            import json
+            try:
+                fallacies = detect_fallacies(arg.content)
+                arg.detected_fallacies = json.dumps(fallacies)
+                db.commit()
+            except Exception:
+                pass
+
         response_args.append(ArgumentResponse(
             id=arg.id,
             debate_id=arg.debate_id,
@@ -143,7 +166,10 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
             fact_check_details=arg.fact_check_details,
             fact_check_evidences=arg.fact_check_evidences,
             fact_check_challenge_history=arg.fact_check_challenge_history,
-            is_anonymous=bool(arg.is_anonymous)
+            is_anonymous=bool(arg.is_anonymous),
+            credibility_score=arg.credibility_score,
+            credibility_breakdown=arg.credibility_breakdown,
+            detected_fallacies=arg.detected_fallacies
         ))
     return response_args
 
@@ -212,7 +238,10 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         fact_check_details=new_arg.fact_check_details,
         fact_check_evidences=new_arg.fact_check_evidences,
         fact_check_challenge_history=new_arg.fact_check_challenge_history,
-        is_anonymous=bool(new_arg.is_anonymous)
+        is_anonymous=bool(new_arg.is_anonymous),
+        credibility_score=new_arg.credibility_score,
+        credibility_breakdown=new_arg.credibility_breakdown,
+        detected_fallacies=new_arg.detected_fallacies
     )
     
     # Broadcast WebSocket update

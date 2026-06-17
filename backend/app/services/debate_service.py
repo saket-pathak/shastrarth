@@ -24,6 +24,12 @@ def get_arguments_by_debate(db: Session, debate_id: int):
     return db.query(Argument).filter(Argument.debate_id == debate_id).all()
 
 def create_argument(db: Session, arg_data: ArgumentCreate, user_id: int = None, username: str = None, anonymous_hash: str = None, is_anonymous: bool = False):
+    from app.services.ai_service import calculate_credibility_score, detect_fallacies
+    import json
+    
+    cred = calculate_credibility_score(arg_data.content)
+    fallacies = detect_fallacies(arg_data.content)
+    
     new_arg = Argument(
         debate_id=arg_data.debate_id,
         content=arg_data.content,
@@ -31,7 +37,10 @@ def create_argument(db: Session, arg_data: ArgumentCreate, user_id: int = None, 
         user_id=user_id,
         username=username or arg_data.username,
         is_anonymous=is_anonymous,
-        anonymous_hash=anonymous_hash
+        anonymous_hash=anonymous_hash,
+        credibility_score=cred["total_score"],
+        credibility_breakdown=json.dumps(cred),
+        detected_fallacies=json.dumps(fallacies)
     )
     db.add(new_arg)
     db.commit()

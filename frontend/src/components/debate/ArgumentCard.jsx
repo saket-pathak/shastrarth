@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert, Flag, HelpCircle, Loader2, Lock, BookOpen, ExternalLink } from 'lucide-react';
+import { ThumbsUp, ThumbsDown, ShieldCheck, ShieldAlert, Flag, HelpCircle, Loader2, Lock, BookOpen, ExternalLink, AlertTriangle } from 'lucide-react';
 import Avatar from '../common/Avatar';
 import { request } from '../../services/api';
 
@@ -24,6 +24,11 @@ export default function ArgumentCard({ arg }) {
   const [showFactDetails, setShowFactDetails] = useState(false);
   const [factChecking, setFactChecking] = useState(false);
 
+  const [credibilityScore, setCredibilityScore] = useState(arg.credibility_score);
+  const [credibilityBreakdown, setCredibilityBreakdown] = useState(arg.credibility_breakdown);
+  const [showCredibilityDetails, setShowCredibilityDetails] = useState(false);
+  const [detectedFallacies, setDetectedFallacies] = useState(arg.detected_fallacies);
+
   useEffect(() => {
     setIsFlagged(arg.is_flagged);
     setFlagReason(arg.flag_reason);
@@ -32,7 +37,21 @@ export default function ArgumentCard({ arg }) {
     setFactCheckDetails(arg.fact_check_details);
     setFactCheckEvidences(arg.fact_check_evidences);
     setFactCheckChallengeHistory(arg.fact_check_challenge_history);
-  }, [arg.is_flagged, arg.flag_reason, arg.is_fact_checked, arg.fact_check_status, arg.fact_check_details, arg.fact_check_evidences, arg.fact_check_challenge_history]);
+    setCredibilityScore(arg.credibility_score);
+    setCredibilityBreakdown(arg.credibility_breakdown);
+    setDetectedFallacies(arg.detected_fallacies);
+  }, [
+    arg.is_flagged,
+    arg.flag_reason,
+    arg.is_fact_checked,
+    arg.fact_check_status,
+    arg.fact_check_details,
+    arg.fact_check_evidences,
+    arg.fact_check_challenge_history,
+    arg.credibility_score,
+    arg.credibility_breakdown,
+    arg.detected_fallacies
+  ]);
 
   const isPro = arg.stance === 'pro';
 
@@ -307,6 +326,43 @@ export default function ArgumentCard({ arg }) {
             }}>
               {arg.stance === 'pro' ? 'Support' : 'Oppose'}
             </span>
+
+            {(() => {
+              const getCredibilityColor = (score) => {
+                if (score >= 75) return 'var(--color-accent)';
+                if (score >= 50) return 'var(--color-warning)';
+                return 'var(--color-danger)';
+              };
+              
+              if (credibilityScore === undefined || credibilityScore === null) return null;
+              
+              return (
+                <button
+                  type="button"
+                  onClick={() => setShowCredibilityDetails(!showCredibilityDetails)}
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: '6px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid var(--glass-border)',
+                    color: getCredibilityColor(credibilityScore),
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    transition: 'all 0.2s',
+                    outline: 'none'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.04)'; }}
+                  title="Click to view credibility breakdown"
+                >
+                  <span>Credibility: {credibilityScore}/100</span>
+                </button>
+              );
+            })()}
           </div>
 
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -329,6 +385,180 @@ export default function ArgumentCard({ arg }) {
         <p style={{ color: 'var(--text-primary)', fontSize: '0.95rem', lineHeight: 1.55, marginBottom: '16px', fontWeight: 400 }}>
           {translating ? 'Translating...' : (translatedText ? translatedText : arg.content)}
         </p>
+
+        {detectedFallacies && (() => {
+          try {
+            const list = typeof detectedFallacies === 'string' ? JSON.parse(detectedFallacies) : detectedFallacies;
+            if (!list || list.length === 0) return null;
+            
+            return (
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                marginBottom: '16px',
+                borderRadius: '8px',
+                border: '1px solid rgba(251, 191, 36, 0.2)',
+                background: 'rgba(251, 191, 36, 0.04)',
+                padding: '12px 16px',
+                boxShadow: '0 4px 15px rgba(251, 191, 36, 0.03)'
+              }}>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  color: 'var(--color-warning)',
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.5px'
+                }}>
+                  <AlertTriangle size={15} />
+                  <span>Logical Fallacy Warning</span>
+                </div>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {list.map((item, idx) => (
+                    <div key={idx} style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                      borderLeft: '2px solid var(--color-warning)',
+                      paddingLeft: '10px'
+                    }}>
+                      <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                        Possible {item.type} Detected
+                      </span>
+                      <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                        {item.description}
+                      </p>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-warning)' }}>
+                        Tip: {item.suggestion}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          } catch (e) {
+            console.error("Failed to parse detected fallacies:", e);
+            return null;
+          }
+        })()}
+
+        {showCredibilityDetails && credibilityBreakdown && (
+          <div style={{
+            padding: '14px 18px',
+            background: 'rgba(7, 11, 8, 0.75)',
+            border: '1px solid var(--glass-border)',
+            borderRadius: '10px',
+            fontSize: '0.825rem',
+            lineHeight: 1.5,
+            color: 'var(--text-secondary)',
+            marginBottom: '12px',
+            boxShadow: '0 4px 15px rgba(0, 0, 0, 0.3)'
+          }}>
+            <strong style={{ color: 'var(--color-accent)', display: 'block', fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', marginBottom: '10px', letterSpacing: '0.5px' }}>
+              Credibility Score Analysis
+            </strong>
+            {(() => {
+              try {
+                const breakdown = typeof credibilityBreakdown === 'string' ? JSON.parse(credibilityBreakdown) : credibilityBreakdown;
+                if (!breakdown) return null;
+                
+                const factors = [
+                  { name: 'Base Score', points: 50, explanation: 'Starting baseline score.' },
+                  { name: 'Citation present', points: breakdown.citation_present, max: 20, explanation: breakdown.reasoning?.citation_present },
+                  { name: 'Peer-reviewed source', points: breakdown.peer_reviewed, max: 30, explanation: breakdown.reasoning?.peer_reviewed },
+                  { name: 'Logical consistency', points: breakdown.logical_consistency, max: 25, explanation: breakdown.reasoning?.logical_consistency },
+                  { name: 'Emotional language', points: breakdown.emotional_language, max: -10, explanation: breakdown.reasoning?.emotional_language, isPenalty: true },
+                  { name: 'Ad hominem attack', points: breakdown.ad_hominem, max: -30, explanation: breakdown.reasoning?.ad_hominem, isPenalty: true },
+                ];
+
+                const getCredColor = (score) => {
+                  if (score >= 75) return 'var(--color-accent)';
+                  if (score >= 50) return 'var(--color-warning)';
+                  return 'var(--color-danger)';
+                };
+
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr auto',
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                      paddingBottom: '8px',
+                      marginBottom: '4px',
+                      fontWeight: 700,
+                      fontSize: '0.75rem',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px',
+                      color: 'var(--text-muted)'
+                    }}>
+                      <span>Factor</span>
+                      <span>Points</span>
+                    </div>
+                    {factors.map((f, idx) => {
+                      let ptsLabel = f.points >= 0 ? `+${f.points}` : `${f.points}`;
+                      if (f.name === 'Base Score') ptsLabel = '50';
+                      
+                      const isZero = f.points === 0;
+                      const color = f.name === 'Base Score' 
+                        ? 'var(--text-primary)' 
+                        : f.isPenalty 
+                          ? (isZero ? 'var(--text-muted)' : 'var(--color-danger)') 
+                          : (isZero ? 'var(--text-muted)' : 'var(--color-accent)');
+
+                      return (
+                        <div key={idx} style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                          background: 'rgba(255, 255, 255, 0.01)',
+                          border: '1px solid rgba(255, 255, 255, 0.03)',
+                          borderRadius: '6px',
+                          padding: '8px 10px',
+                        }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span style={{ fontWeight: 600, fontSize: '0.8rem', color: 'var(--text-primary)' }}>{f.name}</span>
+                            <span style={{ fontWeight: 700, fontSize: '0.8rem', color }}>{ptsLabel}</span>
+                          </div>
+                          {f.explanation && (
+                            <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                              {f.explanation}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                      paddingTop: '8px',
+                      marginTop: '4px',
+                      fontWeight: 700,
+                      fontSize: '0.85rem'
+                    }}>
+                      <span style={{ color: 'var(--text-primary)' }}>Total Credibility Score</span>
+                      <span style={{ color: getCredColor(breakdown.total_score || credibilityScore) }}>
+                        {breakdown.total_score || credibilityScore}/100
+                      </span>
+                    </div>
+                  </div>
+                );
+              } catch (e) {
+                console.error("Failed to parse credibility breakdown:", e);
+                return (
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    Failed to parse breakdown details.
+                  </p>
+                );
+              }
+            })()}
+          </div>
+        )}
 
         {isFactChecked && showFactDetails && factCheckDetails && (
           <div style={{

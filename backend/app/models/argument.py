@@ -19,3 +19,6 @@ class Argument(Base):
     fact_check_challenge_history = Column(String, nullable=True)
     is_anonymous = Column(Boolean, default=False)
     anonymous_hash = Column(String, nullable=True)
+    credibility_score = Column(Integer, nullable=True)
+    credibility_breakdown = Column(String, nullable=True)
+    detected_fallacies = Column(String, nullable=True)

@@ -35,6 +35,9 @@ class ArgumentResponse(BaseModel):
     fact_check_evidences: Optional[str] = None
     fact_check_challenge_history: Optional[str] = None
     is_anonymous: bool = False
+    credibility_score: Optional[int] = None
+    credibility_breakdown: Optional[str] = None
+    detected_fallacies: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

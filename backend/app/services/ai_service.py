@@ -443,4 +443,237 @@ def chat_with_assistant(user_message: str, history: list, current_path: str) -> 
         
     return {"reply": reply, "navigate_to": navigate_to}
 
+def calculate_credibility_score(content: str) -> dict:
+    import json
+    client = get_openai_client()
+    
+    prompt = f"""
+    Evaluate the credibility of the following argument and breakdown the score.
+    Argument: {content}
+
+    We score the argument out of 100 based on the following factors:
+    1. Base Score: 50 points (starting baseline)
+    2. Citation present (up to +20 points): award +20 if reliable external sources/citations/links are referenced, +0 if none.
+    3. Peer-reviewed source (up to +30 points): award +30 if academic or peer-reviewed journals/sources are explicitly mentioned or linked, +0 if none.
+    4. Logical consistency (up to +25 points): award up to +25 points for coherence, logical structure, lack of logical fallacies.
+    5. Emotional language (up to -10 points penalty): deduct up to -10 points if the language is overly emotional, dramatic, or subjective.
+    6. Ad hominem attack (up to -30 points penalty): deduct up to -30 points if there are personal attacks, insults, or targeting of individuals/groups rather than the topic.
+
+    The total score is calculated as:
+    Total Score = Clamped(50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem, 0, 100)
+
+    You MUST return the response strictly as a JSON object with the following structure (no extra formatting or markdown blocks):
+    {{
+      "citation_present": <integer 0 to 20>,
+      "peer_reviewed": <integer 0 to 30>,
+      "logical_consistency": <integer 0 to 25>,
+      "emotional_language": <integer -10 to 0>,
+      "ad_hominem": <integer -30 to 0>,
+      "total_score": <integer 0 to 100>,
+      "reasoning": {{
+        "citation_present": "<brief explanation of the citations/sources found>",
+        "peer_reviewed": "<brief explanation of peer-reviewed sources found>",
+        "logical_consistency": "<brief explanation of logical consistency and any fallacies>",
+        "emotional_language": "<brief explanation of emotional language usage>",
+        "ad_hominem": "<brief explanation of any ad hominem attacks found>"
+      }}
+    }}
+    """
+    
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(response.choices[0].message.content)
+            # Ensure total_score matches calculation
+            calculated_score = max(0, min(100, 50 + data.get("citation_present", 0) + data.get("peer_reviewed", 0) + data.get("logical_consistency", 0) + data.get("emotional_language", 0) + data.get("ad_hominem", 0)))
+            data["total_score"] = calculated_score
+            return data
+        except Exception:
+            pass
+
+    # High-quality fallback if OpenAI is not available
+    import re
+    
+    citation_present = 0
+    peer_reviewed = 0
+    logical_consistency = 25
+    emotional_language = 0
+    ad_hominem = 0
+    
+    reasons = {
+        "citation_present": "No citations or sources detected.",
+        "peer_reviewed": "No peer-reviewed or academic citations detected.",
+        "logical_consistency": "Arguments are structured logically.",
+        "emotional_language": "Tone is objective and analytical.",
+        "ad_hominem": "No personal attacks or ad hominem reasoning detected."
+    }
+    
+    # 1. Check for citations
+    has_link = bool(re.search(r'https?://[^\s]+', content))
+    has_numbered_citation = bool(re.search(r'\[\d+\]', content))
+    has_author_citation = bool(re.search(r'\([A-Z][a-z]+,\s*\d{4}\)', content))
+    has_citation_keyword = any(kw in content.lower() for kw in ["according to", "cited", "source:", "reference", "study shows"])
+    
+    if has_link or has_numbered_citation or has_author_citation:
+        citation_present = 20
+        reasons["citation_present"] = "Explicit citations or reference links were detected in the text."
+    elif has_citation_keyword:
+        citation_present = 15
+        reasons["citation_present"] = "Indirect references or source attributions were detected."
+        
+    # 2. Check for peer-reviewed sources
+    peer_keywords = ["journal", "pubmed", "researchgate", "doi:", "peer-reviewed", "academic study", "nature", "science journal", "clinical trial"]
+    if any(pk in content.lower() for pk in peer_keywords) and citation_present > 0:
+        peer_reviewed = 30
+        reasons["peer_reviewed"] = "References include academic journals or peer-reviewed publication keywords."
+    elif any(pk in content.lower() for pk in peer_keywords):
+        peer_reviewed = 15
+        reasons["peer_reviewed"] = "Mentions academic or research studies, but lacks formal citations."
+        
+    # 3. Check for logical consistency
+    words = content.split()
+    if len(words) < 15:
+        logical_consistency = 12
+        reasons["logical_consistency"] = "Argument is extremely brief, limiting logical development."
+    elif len(words) < 40:
+        logical_consistency = 18
+        reasons["logical_consistency"] = "Argument is brief but covers a single logical point."
+    else:
+        logical_consistency = 25
+        reasons["logical_consistency"] = "Well-structured argument with cohesive reasoning."
+        
+    # 4. Check for emotional language
+    emotional_keywords = ["must", "worst", "disaster", "horrible", "hate", "love", "terrible", "completely", "absolutely", "ridiculous", "crazy", "stupid", "idiot"]
+    emotional_count = sum(1 for ek in emotional_keywords if ek in content.lower())
+    if emotional_count >= 3:
+        emotional_language = -10
+        reasons["emotional_language"] = "Frequent emotional descriptors and hyperbolic language detected."
+    elif emotional_count >= 1:
+        emotional_language = -5
+        reasons["emotional_language"] = "Mild use of emotional modifiers or absolute statements."
+    else:
+        reasons["emotional_language"] = "Objective, analytical tone without significant emotional bias."
+        
+    # 5. Check for ad hominem
+    ad_hominem_keywords = ["you are", "they are", "liars", "deceptive", "hypocrites", "shill", "idiot", "clueless", "ignorant", "brainwashed"]
+    ad_hominem_count = sum(1 for ak in ad_hominem_keywords if ak in content.lower())
+    if ad_hominem_count >= 2:
+        ad_hominem = -30
+        reasons["ad_hominem"] = "Multiple personal insults or attacks on the opposition's character detected."
+    elif ad_hominem_count >= 1:
+        ad_hominem = -15
+        reasons["ad_hominem"] = "Tone borders on targeting opponents rather than addressing the core argument."
+        
+    total_score = max(0, min(100, 50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem))
+    
+    return {
+        "citation_present": citation_present,
+        "peer_reviewed": peer_reviewed,
+        "logical_consistency": logical_consistency,
+        "emotional_language": emotional_language,
+        "ad_hominem": ad_hominem,
+        "total_score": total_score,
+        "reasoning": reasons
+    }
+
+def detect_fallacies(content: str) -> list:
+    import json
+    client = get_openai_client()
+    
+    prompt = f"""
+    Analyze the following argument for logical fallacies:
+    Argument: {content}
+
+    Specifically detect if any of these 5 logical fallacies are present:
+    1. Strawman (Mischaracterizing or exaggerating the opponent's view)
+    2. Ad Hominem (Attacking the opponent's character or credentials rather than the argument)
+    3. False Dilemma (Presenting a complex issue as a binary, black-and-white choice)
+    4. Slippery Slope (Claiming a small step will lead to catastrophic chain reaction without evidence)
+    5. Appeal to Emotion (Manipulating emotional responses instead of using logical reasoning)
+
+    You MUST return the response strictly as a JSON object with a single key "fallacies" containing the array of detected fallacies:
+    {{
+      "fallacies": [
+        {{
+          "type": "Strawman" | "Ad Hominem" | "False Dilemma" | "Slippery Slope" | "Appeal to Emotion",
+          "description": "<brief explanation of why this fallacy was detected>",
+          "suggestion": "<brief suggestion on how to rephrase or correct the logic>"
+        }}
+      ]
+    }}
+    If no fallacies are detected, the array should be empty [].
+    """
+    
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"}
+            )
+            data = json.loads(response.choices[0].message.content)
+            return data.get("fallacies", [])
+        except Exception:
+            pass
+
+    # High-quality fallback heuristic parser
+    import re
+    detected = []
+    
+    content_lower = content.lower()
+    
+    # 1. Ad Hominem heuristic
+    ad_hominem_keywords = ["you are", "they are", "liars", "deceptive", "hypocrites", "shill", "idiot", "clueless", "ignorant", "brainwashed", "stupid", "dumb", "clown"]
+    if any(ak in content_lower for ak in ad_hominem_keywords):
+        detected.append({
+            "type": "Ad Hominem",
+            "description": "The argument attacks the opponent's character, intelligence, or motives rather than addressing their claims.",
+            "suggestion": "Address argument instead of person."
+        })
+        
+    # 2. Slippery Slope heuristic
+    slippery_keywords = ["will lead to", "slippery slope", "inevitably", "end of", "downhill", "doomed", "if we allow", "next thing you know", "catastrophe", "disaster"]
+    if any(sk in content_lower for sk in slippery_keywords) and len(content.split()) > 20:
+        detected.append({
+            "type": "Slippery Slope",
+            "description": "The argument assumes a chain of events leading to an extreme, negative outcome without providing logical proof.",
+            "suggestion": "Provide evidence that this step will inevitably lead to the stated consequence."
+        })
+        
+    # 3. False Dilemma heuristic
+    false_dilemma_keywords = ["either", "or we must", "only two", "must choose between", "no other alternative", "if not this, then"]
+    if any(fd in content_lower for fd in false_dilemma_keywords):
+        detected.append({
+            "type": "False Dilemma",
+            "description": "The argument presents the situation as a binary choice, oversimplifying a complex landscape with multiple alternatives.",
+            "suggestion": "Consider other alternatives; situations are rarely binary."
+        })
+        
+    # 4. Appeal to Emotion heuristic
+    emotional_keywords = ["horrible", "tragic", "disaster", "think of the children", "scared", "fear", "heartbreaking", "terrifying", "think of the lives", "destroy our lives"]
+    if any(ek in content_lower for ek in emotional_keywords):
+        detected.append({
+            "type": "Appeal to Emotion",
+            "description": "The argument uses loaded language or appeals to fear, pity, or pride to sway opinion instead of empirical evidence.",
+            "suggestion": "Use objective logic and empirical facts rather than emotional framing."
+        })
+        
+    # 5. Strawman heuristic
+    strawman_keywords = ["they claim that", "they want to", "proponents claim", "their logic is", "absurdly", "exaggerating", "so they want", "simplistic view"]
+    if any(sk in content_lower for sk in strawman_keywords):
+        detected.append({
+            "type": "Strawman",
+            "description": "The argument mischaracterizes or oversimplifies the opposing position to make it easier to attack.",
+            "suggestion": "Accurately represent the opposing view without oversimplifying or exaggerating."
+        })
+        
+    return detected
+        
+
+
+
 

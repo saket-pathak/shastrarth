@@ -30,7 +30,10 @@ def run_migrations():
             ("is_anonymous", "BOOLEAN DEFAULT 0"),
             ("anonymous_hash", "VARCHAR"),
             ("fact_check_evidences", "VARCHAR"),
-            ("fact_check_challenge_history", "VARCHAR")
+            ("fact_check_challenge_history", "VARCHAR"),
+            ("credibility_score", "INTEGER"),
+            ("credibility_breakdown", "VARCHAR"),
+            ("detected_fallacies", "VARCHAR")
         ]:
             try:
                 conn.execute(text(f"ALTER TABLE arguments ADD COLUMN {col_name} {col_type}"))

@@ -35,6 +35,7 @@ export default function DebateRoom({ debate, user }) {
 
   // Cryptographic anonymity state
   const [isAnonymous, setIsAnonymous] = useState(false);
+  const [sortBy, setSortBy] = useState('chronological');
 
   // Invite & Remind states
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -287,6 +288,21 @@ export default function DebateRoom({ debate, user }) {
     { username: 'Turing', stance: 'con' }
   ];
 
+  const getSortedArguments = () => {
+    const typingArgs = argumentsList.filter(a => a.isTyping);
+    const regularArgs = argumentsList.filter(a => !a.isTyping);
+    
+    if (sortBy === 'credibility') {
+      regularArgs.sort((a, b) => {
+        const scoreA = a.credibility_score !== undefined && a.credibility_score !== null ? a.credibility_score : -1;
+        const scoreB = b.credibility_score !== undefined && b.credibility_score !== null ? b.credibility_score : -1;
+        return scoreB - scoreA;
+      });
+    }
+    
+    return [...regularArgs, ...typingArgs];
+  };
+
   const totalVotes = pollVotes.pro + pollVotes.con + pollVotes.undecided;
   const proPct = totalVotes > 0 ? (pollVotes.pro / totalVotes) * 100 : 33.33;
   const conPct = totalVotes > 0 ? (pollVotes.con / totalVotes) * 100 : 33.33;
@@ -357,16 +373,38 @@ export default function DebateRoom({ debate, user }) {
 
         {/* Arguments list */}
         <div style={{ marginBottom: '28px' }}>
-          <h3 style={{ fontSize: '1.3rem', fontWeight: 800, marginBottom: '18px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>Dialogue Stream</span>
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
-              {argumentsList.length} arguments
-            </span>
-          </h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+            <h3 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+              <span>Dialogue Stream</span>
+              <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
+                {argumentsList.length} arguments
+              </span>
+            </h3>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Sort by:</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                style={{
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '6px',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.8rem',
+                  padding: '4px 10px',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="chronological">Chronological</option>
+                <option value="credibility">Highest Credibility</option>
+              </select>
+            </div>
+          </div>
           
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {argumentsList.map((arg) => (
-              <ArgumentCard key={arg.id} arg={arg} />
+            {getSortedArguments().map((arg) => (
+              <ArgumentCard key={arg.id || `typing-${arg.username}`} arg={arg} />
             ))}
           </div>
         </div>
