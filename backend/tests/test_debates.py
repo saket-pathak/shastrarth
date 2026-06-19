@@ -531,3 +531,32 @@ def test_threaded_devils_advocate():
     da_args = [a for a in args_list if a["username"] == "Devil's Advocate (AI)" and a["parent_id"] == root_id]
     assert len(da_args) > 0
     assert da_args[0]["stance"] == "con"
+
+def test_cognitive_bias_detector():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # Post evaluate endpoint directly with sample arguments
+    pro_text = "We should only look at successful examples. AI always succeeds."
+    con_text = "I believe we should resist it, it will collapse everything."
+    
+    eval_res = client.post("/ai/evaluate", json={"argument_a": pro_text, "argument_b": con_text}, headers=headers)
+    assert eval_res.status_code == 200
+    
+    eval_data = eval_res.json()["evaluation"]
+    assert "detected_biases" in eval_data
+    
+    detected = eval_data["detected_biases"]
+    assert "pro" in detected
+    assert "con" in detected
+    
+    pro_biases = detected["pro"]
+    con_biases = detected["con"]
+    
+    # Assert that all 3 requested bias categories are present for both sides
+    pro_types = [b["bias_type"] for b in pro_biases]
+    con_types = [b["bias_type"] for b in con_biases]
+    
+    for bias in ["Confirmation Bias", "Selection Bias", "Survivorship Bias"]:
+        assert bias in pro_types
+        assert bias in con_types

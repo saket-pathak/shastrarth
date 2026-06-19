@@ -4,7 +4,7 @@ import PeerCard from './PeerCard';
 import Timer from './Timer';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
-import { Send, Users, Sparkles, Mail, Lock } from 'lucide-react';
+import { Send, Users, Sparkles, Mail, Lock, AlertTriangle } from 'lucide-react';
 import { request } from '../../services/api';
 import { DonutChart, RadarChart } from '../common/Charts';
 import useSocket from '../../hooks/useSocket';
@@ -998,6 +998,86 @@ export default function DebateRoom({ debate, user }) {
               <h4 style={{ color: 'var(--color-warning)', marginBottom: '6px', fontSize: '0.75rem', fontWeight: 700 }}>JUDGE'S REASONING</h4>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{scoringResult.reasoning}</p>
             </div>
+
+            {/* Bias Detector Awareness Panel */}
+            {scoringResult.detected_biases && (
+              <div style={{
+                padding: '16px',
+                background: 'radial-gradient(circle at top left, rgba(251, 191, 36, 0.05), transparent 70%), rgba(255, 255, 255, 0.01)',
+                border: '1px solid var(--glass-border)',
+                borderRadius: '8px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <AlertTriangle size={15} color="var(--color-warning)" />
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--color-warning)', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
+                    Cognitive Bias Awareness Detector 🧠
+                  </span>
+                </div>
+                
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.4 }}>
+                  This analysis highlights potential cognitive biases to encourage objectivity and self-correction. It is not a penalty to the scores.
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginTop: '4px' }}>
+                  {/* Pro Side Biases */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-success)', borderBottom: '1px solid rgba(16, 185, 129, 0.2)', paddingBottom: '4px' }}>
+                      PRO BIASES
+                    </div>
+                    {scoringResult.detected_biases.pro?.map((bias, idx) => (
+                      <div key={idx} style={{
+                        padding: '8px',
+                        borderRadius: '6px',
+                        backgroundColor: bias.detected ? 'rgba(251, 191, 36, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+                        border: bias.detected ? '1px dashed rgba(251, 191, 36, 0.3)' : '1px solid rgba(255, 255, 255, 0.04)',
+                        fontSize: '0.75rem',
+                        transition: 'all 0.2s'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: bias.detected ? 'var(--color-warning)' : 'var(--text-muted)', gap: '4px' }}>
+                          <span>{bias.bias_type}</span>
+                          <span style={{ whiteSpace: 'nowrap' }}>{bias.detected ? '⚠️ Detected' : '✅ Clear'}</span>
+                        </div>
+                        {bias.detected && bias.description && (
+                          <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '4px', lineHeight: 1.3 }}>
+                            {bias.description}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Con Side Biases */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-danger)', borderBottom: '1px solid rgba(248, 113, 113, 0.2)', paddingBottom: '4px' }}>
+                      CON BIASES
+                    </div>
+                    {scoringResult.detected_biases.con?.map((bias, idx) => (
+                      <div key={idx} style={{
+                        padding: '8px',
+                        borderRadius: '6px',
+                        backgroundColor: bias.detected ? 'rgba(251, 191, 36, 0.06)' : 'rgba(255, 255, 255, 0.02)',
+                        border: bias.detected ? '1px dashed rgba(251, 191, 36, 0.3)' : '1px solid rgba(255, 255, 255, 0.04)',
+                        fontSize: '0.75rem',
+                        transition: 'all 0.2s'
+                      }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: bias.detected ? 'var(--color-warning)' : 'var(--text-muted)', gap: '4px' }}>
+                          <span>{bias.bias_type}</span>
+                          <span style={{ whiteSpace: 'nowrap' }}>{bias.detected ? '⚠️ Detected' : '✅ Clear'}</span>
+                        </div>
+                        {bias.detected && bias.description && (
+                          <div style={{ color: 'var(--text-secondary)', fontSize: '0.7rem', marginTop: '4px', lineHeight: 1.3 }}>
+                            {bias.description}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-secondary)' }}>

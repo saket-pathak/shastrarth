@@ -50,6 +50,14 @@ def evaluate_debate(arg1: str, arg2: str) -> dict:
     Decide the winner ("pro", "con", or "tie").
     Provide a brief reasoning/justification for your decision.
 
+    Also, perform a cognitive bias analysis for both sides.
+    Specifically check for the presence of:
+    1. Confirmation Bias (favoring information that confirms existing beliefs while ignoring counter-evidence)
+    2. Selection Bias (drawing conclusions from a non-representative sample of data/examples)
+    3. Survivorship Bias (focusing on successful outcomes/survivors while ignoring failures/discontinued cases)
+    
+    Indicate if any of these biases are detected. Keep descriptions brief and focused on constructive awareness rather than criticism.
+
     You MUST return the response strictly as a JSON object with the following structure (no extra formatting or markdown blocks):
     {{
       "pro_scores": {{
@@ -67,7 +75,23 @@ def evaluate_debate(arg1: str, arg2: str) -> dict:
         "total": <integer 4-40>
       }},
       "winner": "pro" | "con" | "tie",
-      "reasoning": "<brief explanation>"
+      "reasoning": "<brief explanation>",
+      "detected_biases": {{
+        "pro": [
+          {{
+            "bias_type": "Confirmation Bias" | "Selection Bias" | "Survivorship Bias",
+            "detected": true | false,
+            "description": "<brief feedback on how it manifested, or empty string if not detected>"
+          }}
+        ],
+        "con": [
+          {{
+            "bias_type": "Confirmation Bias" | "Selection Bias" | "Survivorship Bias",
+            "detected": true | false,
+            "description": "<brief feedback on how it manifested, or empty string if not detected>"
+          }}
+        ]
+      }}
     }}
     """
     if client:
@@ -85,7 +109,19 @@ def evaluate_debate(arg1: str, arg2: str) -> dict:
                 "pro_scores": {"logic": 7, "evidence": 6, "clarity": 8, "persuasiveness": 7, "total": 28},
                 "con_scores": {"logic": 7, "evidence": 7, "clarity": 7, "persuasiveness": 7, "total": 28},
                 "winner": "tie",
-                "reasoning": f"Fallback evaluation triggered due to an API error: {str(e)}"
+                "reasoning": f"Fallback evaluation triggered due to an API error: {str(e)}",
+                "detected_biases": {
+                    "pro": [
+                        {"bias_type": "Confirmation Bias", "detected": False, "description": ""},
+                        {"bias_type": "Selection Bias", "detected": False, "description": ""},
+                        {"bias_type": "Survivorship Bias", "detected": False, "description": ""}
+                    ],
+                    "con": [
+                        {"bias_type": "Confirmation Bias", "detected": False, "description": ""},
+                        {"bias_type": "Selection Bias", "detected": False, "description": ""},
+                        {"bias_type": "Survivorship Bias", "detected": False, "description": ""}
+                    ]
+                }
             }
     else:
         # High quality dynamic mock based on input length/keywords
@@ -120,6 +156,52 @@ def evaluate_debate(arg1: str, arg2: str) -> dict:
             winner = "tie"
             reason = "Both sides presented well-structured arguments with matching logic, resulting in a balanced tie."
             
+        pro_biases = []
+        con_biases = []
+        
+        # Confirmation Bias detection logic based on text
+        pro_has_confirm = "only" in arg1.lower() or "always" in arg1.lower() or len(arg1) < 150
+        con_has_confirm = "only" in arg2.lower() or "always" in arg2.lower() or len(arg2) < 150
+        
+        pro_biases.append({
+            "bias_type": "Confirmation Bias",
+            "detected": pro_has_confirm,
+            "description": "Arguments rely on absolute assertions without addressing the counter-evidence presented by the opposition." if pro_has_confirm else ""
+        })
+        con_biases.append({
+            "bias_type": "Confirmation Bias",
+            "detected": con_has_confirm,
+            "description": "Focuses heavily on opposing facts without acknowledging potential consensus or middle ground." if con_has_confirm else ""
+        })
+
+        # Selection Bias
+        pro_has_select = "example" in arg1.lower() or "instance" in arg1.lower()
+        con_has_select = "example" in arg2.lower() or "instance" in arg2.lower()
+        pro_biases.append({
+            "bias_type": "Selection Bias",
+            "detected": pro_has_select,
+            "description": "Selected specific examples that support the stance, which may not be fully representative of the topic's overall complexity." if pro_has_select else ""
+        })
+        con_biases.append({
+            "bias_type": "Selection Bias",
+            "detected": con_has_select,
+            "description": "Highlighted selective negative outliers or failed implementations to characterize the entire premise." if con_has_select else ""
+        })
+
+        # Survivorship Bias
+        pro_has_survive = "succeed" in arg1.lower() or "successful" in arg1.lower() or "survive" in arg1.lower()
+        con_has_survive = "fail" in arg2.lower() or "collapse" in arg2.lower() or "survive" in arg2.lower()
+        pro_biases.append({
+            "bias_type": "Survivorship Bias",
+            "detected": pro_has_survive,
+            "description": "Focuses primarily on prominent successes or surviving systems while overlooking those that failed or were phased out." if pro_has_survive else ""
+        })
+        con_biases.append({
+            "bias_type": "Survivorship Bias",
+            "detected": con_has_survive,
+            "description": "Focuses on famous failed experiments or collapses, ignoring systems that quietly continue to operate successfully." if con_has_survive else ""
+        })
+            
         return {
             "pro_scores": {
                 "logic": pro_logic,
@@ -136,7 +218,11 @@ def evaluate_debate(arg1: str, arg2: str) -> dict:
                 "total": con_total
             },
             "winner": winner,
-            "reasoning": f"[AI Mock Referee] {reason}"
+            "reasoning": f"[AI Mock Referee] {reason}",
+            "detected_biases": {
+                "pro": pro_biases,
+                "con": con_biases
+            }
         }
 
 def suggest_community(topics: str, level: str) -> str:
