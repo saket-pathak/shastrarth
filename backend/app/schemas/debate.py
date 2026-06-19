@@ -20,6 +20,7 @@ class ArgumentCreate(BaseModel):
     username: Optional[str] = None
     is_anonymous: Optional[bool] = False
     parent_id: Optional[int] = None
+    steelman_summary: Optional[str] = None
 
 class ArgumentResponse(BaseModel):
     id: int
@@ -41,6 +42,7 @@ class ArgumentResponse(BaseModel):
     detected_fallacies: Optional[str] = None
     sources_reputation: Optional[str] = None
     parent_id: Optional[int] = None
+    steelman_summary: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

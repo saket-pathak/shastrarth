@@ -43,7 +43,8 @@ def create_argument(db: Session, arg_data: ArgumentCreate, user_id: int = None, 
         credibility_breakdown=json.dumps(cred),
         detected_fallacies=json.dumps(fallacies),
         sources_reputation=json.dumps(sources),
-        parent_id=arg_data.parent_id
+        parent_id=arg_data.parent_id,
+        steelman_summary=arg_data.steelman_summary
     )
     db.add(new_arg)
     db.commit()

@@ -36,6 +36,8 @@ export default function ArgumentCard({ arg }) {
   const [replyStance, setReplyStance] = useState('pro'); // 'pro' = Supporting Evidence, 'con' = Counter Evidence
   const [replyAnonymous, setReplyAnonymous] = useState(false);
   const [replySubmitting, setReplySubmitting] = useState(false);
+  const [replySteelmanSummary, setReplySteelmanSummary] = useState('');
+  const [replyError, setReplyError] = useState('');
 
   const getStanceLabel = () => {
     if (arg.parent_id) {
@@ -48,8 +50,13 @@ export default function ArgumentCard({ arg }) {
   const handlePostReply = async (e) => {
     e.preventDefault();
     if (!replyContent.trim()) return;
+    if (replyStance === 'con' && !replySteelmanSummary.trim()) {
+      setReplyError("Steelman summary is required before opposing an argument.");
+      return;
+    }
 
     setReplySubmitting(true);
+    setReplyError('');
     try {
       await request(`/debates/${arg.debate_id}/arguments`, {
         method: 'POST',
@@ -58,13 +65,17 @@ export default function ArgumentCard({ arg }) {
           stance: replyStance,
           is_anonymous: replyAnonymous,
           parent_id: arg.id,
-          devils_advocate: true
+          devils_advocate: true,
+          steelman_summary: replyStance === 'con' ? replySteelmanSummary : null
         })
       });
       setReplyContent('');
+      setReplySteelmanSummary('');
+      setReplyError('');
       setShowReplyForm(false);
     } catch (err) {
       console.error("Failed to post reply:", err);
+      setReplyError(err.message || "Steelman validation failed. Please ensure your summary is accurate.");
     } finally {
       setReplySubmitting(false);
     }
@@ -422,6 +433,28 @@ export default function ArgumentCard({ arg }) {
           }}>
             <ShieldAlert size={14} />
             <span>Under Review: {flagReason || 'Unspecified flag reason'}</span>
+          </div>
+        )}
+
+        {arg.steelman_summary && (
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '6px',
+            marginBottom: '14px',
+            borderRadius: '8px',
+            border: '1px solid rgba(16, 185, 129, 0.2)',
+            background: 'rgba(16, 185, 129, 0.04)',
+            padding: '12px 16px',
+            boxShadow: '0 4px 15px rgba(16, 185, 129, 0.03)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-primary)', fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <ShieldCheck size={14} style={{ fill: 'rgba(16, 185, 129, 0.1)' }} />
+              <span>AI Verified Steelman Summary ✓</span>
+            </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', lineHeight: 1.45, fontStyle: 'italic', margin: 0 }}>
+              "{arg.steelman_summary}"
+            </p>
           </div>
         )}
 
@@ -1105,7 +1138,7 @@ export default function ArgumentCard({ arg }) {
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
                 type="button"
-                onClick={() => setReplyStance('pro')}
+                onClick={() => { setReplyStance('pro'); setReplyError(''); }}
                 style={{
                   flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid', cursor: 'pointer',
                   backgroundColor: replyStance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.03)',
@@ -1118,7 +1151,7 @@ export default function ArgumentCard({ arg }) {
               </button>
               <button
                 type="button"
-                onClick={() => setReplyStance('con')}
+                onClick={() => { setReplyStance('con'); setReplyError(''); }}
                 style={{
                   flex: 1, padding: '8px 12px', borderRadius: '6px', border: '1px solid', cursor: 'pointer',
                   backgroundColor: replyStance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.03)',
@@ -1130,6 +1163,46 @@ export default function ArgumentCard({ arg }) {
                 Counter Evidence
               </button>
             </div>
+
+            {replyError && (
+              <div style={{
+                color: 'var(--color-danger)',
+                backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                border: '1px solid rgba(239, 68, 68, 0.2)',
+                padding: '8px 12px',
+                borderRadius: '6px',
+                fontSize: '0.8rem',
+                fontWeight: 600
+              }}>
+                {replyError}
+              </div>
+            )}
+
+            {replyStance === 'con' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-warning)' }}>
+                  Demonstrate you understand the opponent's argument (summarize it in its strongest light):
+                </label>
+                <textarea
+                  value={replySteelmanSummary}
+                  onChange={(e) => setReplySteelmanSummary(e.target.value)}
+                  placeholder="Summarize opponent's position here (Steelman)..."
+                  rows={2}
+                  style={{
+                    width: '100%',
+                    background: 'rgba(0,0,0,0.2)',
+                    border: '1px solid var(--glass-border)',
+                    borderRadius: '8px',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.85rem',
+                    padding: '8px 12px',
+                    outline: 'none',
+                    resize: 'none',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </div>
+            )}
 
             <textarea
               value={replyContent}
@@ -1167,7 +1240,7 @@ export default function ArgumentCard({ arg }) {
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button
                   type="button"
-                  onClick={() => { setShowReplyForm(false); setReplyContent(''); }}
+                  onClick={() => { setShowReplyForm(false); setReplyContent(''); setReplySteelmanSummary(''); setReplyError(''); }}
                   style={{
                     background: 'none', border: 'none', color: 'var(--text-secondary)',
                     cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, padding: '6px 12px'
@@ -1177,12 +1250,12 @@ export default function ArgumentCard({ arg }) {
                 </button>
                 <button
                   type="submit"
-                  disabled={replySubmitting || !replyContent.trim()}
+                  disabled={replySubmitting || !replyContent.trim() || (replyStance === 'con' && !replySteelmanSummary.trim())}
                   style={{
                     backgroundColor: 'var(--color-primary)', border: 'none', borderRadius: '6px',
-                    color: '#030604', cursor: replyContent.trim() ? 'pointer' : 'not-allowed',
+                    color: '#030604', cursor: (replyContent.trim() && (replyStance !== 'con' || replySteelmanSummary.trim())) ? 'pointer' : 'not-allowed',
                     fontSize: '0.8rem', fontWeight: 700, padding: '6px 14px',
-                    opacity: replyContent.trim() ? 1 : 0.6, display: 'flex', alignItems: 'center', gap: '4px'
+                    opacity: (replyContent.trim() && (replyStance !== 'con' || replySteelmanSummary.trim())) ? 1 : 0.6, display: 'flex', alignItems: 'center', gap: '4px'
                   }}
                 >
                   {replySubmitting ? 'Posting...' : 'Post Reply'}

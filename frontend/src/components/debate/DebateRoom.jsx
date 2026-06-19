@@ -80,6 +80,8 @@ export default function DebateRoom({ debate, user }) {
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [sortBy, setSortBy] = useState('chronological');
   const [aiDevilsAdvocate, setAiDevilsAdvocate] = useState(true);
+  const [steelmanSummary, setSteelmanSummary] = useState('');
+  const [mainError, setMainError] = useState('');
 
   // Invite & Remind states
   const [isInviteOpen, setIsInviteOpen] = useState(false);
@@ -201,71 +203,56 @@ export default function DebateRoom({ debate, user }) {
   const handleSend = async (e) => {
     e.preventDefault();
     if (!newArg.trim()) return;
+    if (stance === 'con' && !steelmanSummary.trim()) {
+      setMainError("Steelman summary is required before opposing the topic.");
+      return;
+    }
 
-    const currentStance = stance;
-    const tempId = Date.now();
-    const argObj = {
-      id: tempId,
-      debate_id: debate.id,
-      content: newArg,
-      stance: currentStance,
-      username: isAnonymous ? 'Anonymous' : (user ? user.username : 'Anonymous'),
-      is_anonymous: isAnonymous
-    };
-
-    setArgumentsList(prev => [...prev, argObj]);
-    setNewArg('');
-
-    // Reset anonymity state for safety after posting
+    setMainError('');
     const wasAnonymous = isAnonymous;
     setIsAnonymous(false);
 
-    let savedArg = null;
     try {
-      savedArg = await request(`/debates/${debate.id}/arguments`, {
+      const savedArg = await request(`/debates/${debate.id}/arguments`, {
         method: 'POST',
         body: JSON.stringify({ 
-          content: argObj.content, 
-          stance: argObj.stance, 
+          content: newArg, 
+          stance: stance, 
           is_anonymous: wasAnonymous,
-          devils_advocate: aiDevilsAdvocate
+          devils_advocate: aiDevilsAdvocate,
+          steelman_summary: stance === 'con' ? steelmanSummary : null
         })
       });
-      setArgumentsList(prev => prev.map(a => a.id === tempId ? savedArg : a));
-    } catch (err) {
-      console.error("Failed to save argument:", err);
-    }
+      
+      setArgumentsList(prev => [...prev, savedArg]);
+      setNewArg('');
+      setSteelmanSummary('');
+      setMainError('');
 
-    if (aiSparring) {
-      const oppositeStance = currentStance === 'pro' ? 'con' : 'pro';
-      const typingId = Date.now() + 1;
+      if (aiSparring) {
+        const oppositeStance = stance === 'pro' ? 'con' : 'pro';
+        const typingId = Date.now() + 1;
 
-      // Add typing indicator
-      setArgumentsList(prev => [
-        ...prev,
-        {
-          id: typingId,
-          debate_id: debate.id,
-          content: '',
-          stance: oppositeStance,
-          username: 'Socrates-Bot (AI)',
-          isTyping: true
-        }
-      ]);
-
-      // Call API and simulate minor delay
-      try {
-        const res = await request('/ai/generate', {
-          method: 'POST',
-          body: JSON.stringify({ topic: debate.title, stance: oppositeStance })
-        });
-        
-        // Simulating delay for natural typing feel
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        const botContent = res.argument || `As Socrates-Bot, I challenge that. On ${debate.title}, we must consider the counter-perspective...`;
+        // Add typing indicator
+        setArgumentsList(prev => [
+          ...prev,
+          {
+            id: typingId,
+            debate_id: debate.id,
+            content: '',
+            stance: oppositeStance,
+            username: 'Socrates-Bot (AI)',
+            isTyping: true
+          }
+        ]);
 
         try {
+          const res = await request('/ai/generate', {
+            method: 'POST',
+            body: JSON.stringify({ topic: debate.title, stance: oppositeStance })
+          });
+          const botContent = res.argument;
+          
           const savedBotArg = await request(`/debates/${debate.id}/arguments`, {
             method: 'POST',
             body: JSON.stringify({ 
@@ -277,25 +264,13 @@ export default function DebateRoom({ debate, user }) {
           });
           setArgumentsList(prev => prev.map(arg => arg.id === typingId ? savedBotArg : arg));
         } catch (botErr) {
-          console.error("Failed to save bot argument:", botErr);
-          setArgumentsList(prev => prev.map(arg => {
-            if (arg.id === typingId) {
-              return {
-                id: typingId,
-                debate_id: debate.id,
-                content: botContent,
-                stance: oppositeStance,
-                username: 'Socrates-Bot (AI)'
-              };
-            }
-            return arg;
-          }));
+          console.error("AI sparring counter-argument failed:", botErr);
+          setArgumentsList(prev => prev.filter(arg => arg.id !== typingId));
         }
-      } catch (err) {
-        console.error("AI sparring counter-argument failed:", err);
-        // Remove typing card in case of error
-        setArgumentsList(prev => prev.filter(arg => arg.id !== typingId));
       }
+    } catch (err) {
+      console.error("Failed to save argument:", err);
+      setMainError(err.message || "Steelman validation failed. Please ensure your summary is accurate.");
     }
   };
 
@@ -497,7 +472,7 @@ export default function DebateRoom({ debate, user }) {
           <div style={{ display: 'flex', gap: '14px', marginBottom: '18px' }}>
             <button
               type="button"
-              onClick={() => setStance('pro')}
+              onClick={() => { setStance('pro'); setMainError(''); }}
               style={{
                 flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
                 backgroundColor: stance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.04)',
@@ -524,7 +499,7 @@ export default function DebateRoom({ debate, user }) {
             </button>
             <button
               type="button"
-              onClick={() => setStance('con')}
+              onClick={() => { setStance('con'); setMainError(''); }}
               style={{
                 flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
                 backgroundColor: stance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.04)',
@@ -551,6 +526,55 @@ export default function DebateRoom({ debate, user }) {
             </button>
           </div>
 
+          {mainError && (
+            <div style={{
+              color: 'var(--color-danger)',
+              backgroundColor: 'rgba(239, 68, 68, 0.08)',
+              border: '1px solid rgba(239, 68, 68, 0.2)',
+              padding: '10px 14px',
+              borderRadius: '8px',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              marginBottom: '16px'
+            }}>
+              {mainError}
+            </div>
+          )}
+
+          {stance === 'con' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '14px' }}>
+              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-warning)' }}>
+                Demonstrate you understand the main position (summarize the core topic in its strongest light):
+              </label>
+              <textarea
+                value={steelmanSummary}
+                onChange={(e) => setSteelmanSummary(e.target.value)}
+                placeholder="Summarize the core debate topic here (Steelman)..."
+                rows={2}
+                style={{
+                  width: '100%',
+                  background: 'rgba(7, 11, 8, 0.6)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  color: 'white',
+                  fontSize: '0.95rem',
+                  padding: '10px 14px',
+                  outline: 'none',
+                  resize: 'none',
+                  fontFamily: 'inherit'
+                }}
+                onFocus={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--color-warning)';
+                  e.currentTarget.style.boxShadow = '0 0 15px rgba(251, 191, 36, 0.15)';
+                }}
+                onBlur={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--glass-border)';
+                  e.currentTarget.style.boxShadow = 'none';
+                }}
+              />
+            </div>
+          )}
+
           <div style={{ display: 'flex', gap: '14px' }}>
             <textarea
               value={newArg}
@@ -572,7 +596,11 @@ export default function DebateRoom({ debate, user }) {
                 e.currentTarget.style.boxShadow = 'none';
               }}
             />
-            <Button type="submit" style={{ width: '65px', height: '65px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Button 
+              type="submit" 
+              disabled={!newArg.trim() || (stance === 'con' && !steelmanSummary.trim())}
+              style={{ width: '65px', height: '65px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
               <Send size={20} />
             </Button>
           </div>

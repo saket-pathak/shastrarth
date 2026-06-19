@@ -872,6 +872,86 @@ def analyze_sources_reputation(content: str) -> list:
                 break
                 
     return sources
+         
+
+def verify_steelman(parent_content: str, summary: str) -> dict:
+    import json
+    client = get_openai_client()
+    
+    prompt = f"""
+    You are an objective AI referee in a structured debate.
+    Your task is to judge whether a user's summary is a fair, accurate, and "steelmanned" representation of the opponent's argument (or the debate topic).
+    A "steelman" means representing the opponent's argument in its strongest, most logical, and most favorable light—not a caricature or strawman.
+
+    Opponent's Position / Argument:
+    "{parent_content}"
+
+    User's Summary / Steelman:
+    "{summary}"
+
+    Evaluate:
+    1. Does the summary demonstrate a correct and clear understanding of the opponent's position?
+    2. Is it free from ad hominem attacks, sarcasm, distorting simplifications, or immediate counter-arguing? (The summary should just restate the position, not rebut it yet).
+
+    You MUST return the response strictly as a JSON object with the following structure (no extra formatting or markdown blocks):
+    {{
+      "valid": true | false,
+      "reason": "<If valid: 'Correctly understood.' or similar positive acknowledgment. If invalid: A constructive, polite explanation of what was misunderstood or missing, or why it was not a fair steelman.>"
+    }}
+    """
+    if client:
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                response_format={"type": "json_object"}
+            )
+            content = response.choices[0].message.content
+            return json.loads(content)
+        except Exception as e:
+            # Fallback in case of API exception: return valid to avoid blocking due to API errors
+            return {"valid": True, "reason": f"Correctly understood (API Fallback: {str(e)})."}
+    else:
+        # Dynamic fallback mock validation
+        # Check if the summary is at least 15 characters long
+        if len(summary.strip()) < 15:
+            return {
+                "valid": False,
+                "reason": "The summary is too short. Please provide a substantive summary of the opponent's position (at least 15 characters)."
+            }
+        
+        # Check if they are just copying the parent text exactly (a copy-paste is not a summary)
+        if summary.strip().lower() == parent_content.strip().lower():
+            return {
+                "valid": False,
+                "reason": "You have copied the opponent's argument verbatim. Please summarize it in your own words to demonstrate understanding."
+            }
+        
+        # Check if there is some keyword overlap or if it looks like an attempt
+        parent_words = set(w.lower() for w in parent_content.split() if len(w) > 4)
+        summary_words = set(w.lower() for w in summary.split() if len(w) > 4)
+        
+        overlap = parent_words.intersection(summary_words)
+        
+        # If there's no overlap at all and parent has long words, they might be talking about a completely different topic
+        if len(parent_words) > 0 and len(overlap) == 0:
+            has_matching_part = False
+            for w in summary_words:
+                if any(pw.startswith(w) or w.startswith(pw) for pw in parent_words):
+                    has_matching_part = True
+                    break
+            
+            if not has_matching_part:
+                return {
+                    "valid": False,
+                    "reason": "The summary does not appear to reference any key concepts or terms from the opponent's argument. Please ensure your summary addresses their actual points."
+                }
+
+        return {
+            "valid": True,
+            "reason": "Correctly understood."
+        }
+
         
 
 

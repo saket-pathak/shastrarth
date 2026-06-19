@@ -94,9 +94,9 @@ def test_flag_argument():
     headers = {"Authorization": f"Bearer {token}"}
     
     # Create debate and post argument
-    debate_res = client.post("/debates", json={"title": "Flag Test", "description": "Desc"}, headers=headers)
+    debate_res = client.post("/debates", json={"title": "Flag Test", "description": "This is a detailed description of the debate topic."}, headers=headers)
     debate_id = debate_res.json()["id"]
-    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Flag me please", "stance": "con"}, headers=headers)
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Flag me please", "stance": "con", "steelman_summary": "This is a summary of the detailed description."}, headers=headers)
     arg_id = arg_res.json()["id"]
     
     # Flag the argument
@@ -395,7 +395,11 @@ def test_argument_fallacy_detection():
 
     # 2. Post an argument containing an obvious ad hominem attack
     content = "You are a liar and clueless about science, so your argument is wrong."
-    arg_res = client.post(f"/debates/{debate_id}/arguments", json={"content": content, "stance": "con"}, headers=headers)
+    arg_res = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": content,
+        "stance": "con",
+        "steelman_summary": "This debate is analyzing logical fallacies and testing fallacies."
+    }, headers=headers)
     assert arg_res.status_code in [200, 201]
     arg_data = arg_res.json()
     assert "detected_fallacies" in arg_data
@@ -486,7 +490,12 @@ def test_threaded_arguments():
     root_id = root_res.json()["id"]
     
     # 3. Reply to root claim (stance 'con' for counter-evidence)
-    reply_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "It is too expensive with high risk.", "stance": "con", "parent_id": root_id}, headers=headers)
+    reply_res = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": "It is too expensive with high risk.",
+        "stance": "con",
+        "parent_id": root_id,
+        "steelman_summary": "You claim that space exploration is a valid root claim."
+    }, headers=headers)
     assert reply_res.status_code in [200, 201]
     reply_data = reply_res.json()
     assert reply_data["parent_id"] == root_id
@@ -560,3 +569,74 @@ def test_cognitive_bias_detector():
     for bias in ["Confirmation Bias", "Selection Bias", "Survivorship Bias"]:
         assert bias in pro_types
         assert bias in con_types
+
+def test_steelman_validation_success():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Solar Energy Debate", "description": "Is solar energy ready for prime time?"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+    
+    # 2. Post a root pro argument
+    root_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Solar panels generate clean electricity from the sun.", "stance": "pro"}, headers=headers)
+    assert root_res.status_code in [200, 201]
+    root_id = root_res.json()["id"]
+    
+    # 3. Post an opposing con argument with a valid summary (shares words and length >= 15)
+    oppose_res = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": "However, solar panel manufacturing produces toxic waste.",
+        "stance": "con",
+        "parent_id": root_id,
+        "steelman_summary": "You are saying solar panels generate clean electricity directly from solar rays."
+    }, headers=headers)
+    assert oppose_res.status_code in [200, 201]
+    
+    # 4. Verify it was saved with the steelman summary
+    get_res = client.get(f"/debates/{debate_id}/arguments", headers=headers)
+    args = get_res.json()
+    opposing_arg = [a for a in args if a["id"] == oppose_res.json()["id"]][0]
+    assert opposing_arg["steelman_summary"] == "You are saying solar panels generate clean electricity directly from solar rays."
+
+def test_steelman_validation_failure():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Solar Energy Debate", "description": "Is solar energy ready for prime time?"}, headers=headers)
+    debate_id = debate_res.json()["id"]
+    
+    # 2. Post a root pro argument
+    root_res = client.post(f"/debates/{debate_id}/arguments", json={"content": "Solar panels generate clean electricity from the sun.", "stance": "pro"}, headers=headers)
+    root_id = root_res.json()["id"]
+    
+    # 3. Try to oppose WITHOUT any summary -> should fail with 400
+    oppose_fail1 = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": "Solar is bad.",
+        "stance": "con",
+        "parent_id": root_id
+    }, headers=headers)
+    assert oppose_fail1.status_code == 400
+    assert "Steelman summary is required" in oppose_fail1.json()["detail"]
+    
+    # 4. Try to oppose with too short summary -> should fail with 400
+    oppose_fail2 = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": "Solar is bad.",
+        "stance": "con",
+        "parent_id": root_id,
+        "steelman_summary": "Too short"
+    }, headers=headers)
+    assert oppose_fail2.status_code == 400
+    assert "Steelman verification failed: The summary is too short" in oppose_fail2.json()["detail"]
+    
+    # 5. Try to oppose with copy-pasted summary -> should fail with 400
+    oppose_fail3 = client.post(f"/debates/{debate_id}/arguments", json={
+        "content": "Solar is bad.",
+        "stance": "con",
+        "parent_id": root_id,
+        "steelman_summary": "Solar panels generate clean electricity from the sun."
+    }, headers=headers)
+    assert oppose_fail3.status_code == 400
+    assert "Steelman verification failed: You have copied the opponent's argument verbatim" in oppose_fail3.json()["detail"]
+

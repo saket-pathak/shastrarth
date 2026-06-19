@@ -182,7 +182,8 @@ def read_debate_arguments(debate_id: int, db: Session = Depends(get_db)):
             credibility_breakdown=arg.credibility_breakdown,
             detected_fallacies=arg.detected_fallacies,
             sources_reputation=arg.sources_reputation,
-            parent_id=arg.parent_id
+            parent_id=arg.parent_id,
+            steelman_summary=arg.steelman_summary
         ))
     return response_args
 
@@ -193,6 +194,7 @@ class ArgumentCreateInput(BaseModel):
     is_anonymous: Optional[bool] = False
     devils_advocate: Optional[bool] = True
     parent_id: Optional[int] = None
+    steelman_summary: Optional[str] = None
 
 @router.post("/{debate_id}/arguments", response_model=ArgumentResponse)
 async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, request: Request, db: Session = Depends(get_db)):
@@ -223,13 +225,35 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
                 req_username = db_user.username
         save_user_id = user_id
     
+    # Only enforce steelman check for human users (exclude AI bots)
+    is_bot = (req_username in ["Devil's Advocate (AI)", "Socrates-Bot (AI)"]) or (arg_data.username in ["Devil's Advocate (AI)", "Socrates-Bot (AI)"])
+    if arg_data.stance == 'con' and not is_bot:
+        target_content = ""
+        if arg_data.parent_id:
+            from app.models.argument import Argument as DBArgument
+            parent_arg = db.query(DBArgument).filter(DBArgument.id == arg_data.parent_id).first()
+            if not parent_arg:
+                raise HTTPException(status_code=404, detail="Parent argument not found")
+            target_content = parent_arg.content
+        else:
+            target_content = f"{db_debate.title}. {db_debate.description or ''}"
+            
+        if not arg_data.steelman_summary or not arg_data.steelman_summary.strip():
+            raise HTTPException(status_code=400, detail="Steelman summary is required before opposing an argument or topic. Please demonstrate you understand their position by summarizing it.")
+            
+        from app.services.ai_service import verify_steelman
+        verify_res = verify_steelman(target_content, arg_data.steelman_summary)
+        if not verify_res.get("valid", False):
+            raise HTTPException(status_code=400, detail=f"Steelman verification failed: {verify_res.get('reason', 'Invalid summary.')}")
+    
     arg_create = ArgumentCreate(
         debate_id=debate_id,
         content=arg_data.content,
         stance=arg_data.stance,
         username=req_username,
         is_anonymous=is_anon,
-        parent_id=arg_data.parent_id
+        parent_id=arg_data.parent_id,
+        steelman_summary=arg_data.steelman_summary
     )
     new_arg = create_argument(
         db, 
@@ -259,7 +283,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
         credibility_breakdown=new_arg.credibility_breakdown,
         detected_fallacies=new_arg.detected_fallacies,
         sources_reputation=new_arg.sources_reputation,
-        parent_id=new_arg.parent_id
+        parent_id=new_arg.parent_id,
+        steelman_summary=new_arg.steelman_summary
     )
     
     # Broadcast WebSocket update
@@ -334,7 +359,8 @@ async def post_debate_argument(debate_id: int, arg_data: ArgumentCreateInput, re
                     credibility_breakdown=new_arg_da.credibility_breakdown,
                     detected_fallacies=new_arg_da.detected_fallacies,
                     sources_reputation=new_arg_da.sources_reputation,
-                    parent_id=new_arg_da.parent_id
+                    parent_id=new_arg_da.parent_id,
+                    steelman_summary=new_arg_da.steelman_summary
                 )
                 
                 try:
