@@ -21,3 +21,8 @@ export async function generateAIArgument(topic, stance) {
     body: JSON.stringify({ topic, stance }),
   });
 }
+
+export async function getDebatePerspectives(id) {
+  return request(`/debates/${id}/perspectives`);
+}
+

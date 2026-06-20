@@ -640,3 +640,31 @@ def test_steelman_validation_failure():
     assert oppose_fail3.status_code == 400
     assert "Steelman verification failed: You have copied the opponent's argument verbatim" in oppose_fail3.json()["detail"]
 
+
+def test_get_debate_perspectives():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Universal Basic Income (UBI)", "description": "Baseline wage debate"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Get perspectives
+    resp = client.get(f"/debates/{debate_id}/perspectives", headers=headers)
+    assert resp.status_code == 200
+    
+    data = resp.json()
+    assert "topic" in data
+    assert "perspectives" in data
+    assert len(data["perspectives"]) >= 3
+    
+    for p in data["perspectives"]:
+        assert "name" in p
+        assert "stance" in p
+        assert "core_thesis" in p
+        assert "key_arguments" in p
+        assert isinstance(p["key_arguments"], list)
+        assert len(p["key_arguments"]) == 3
+
+

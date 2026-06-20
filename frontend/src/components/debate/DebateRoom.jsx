@@ -113,9 +113,25 @@ export default function DebateRoom({ debate, user }) {
         console.error("Failed to load poll stats:", err);
       }
     }
+    async function loadPerspectives() {
+      setPerspectivesLoading(true);
+      setPerspectivesError('');
+      try {
+        const res = await request(`/debates/${debate.id}/perspectives`);
+        if (res && res.perspectives) {
+          setPerspectives(res.perspectives);
+        }
+      } catch (err) {
+        console.error("Failed to load perspectives:", err);
+        setPerspectivesError("Could not load perspectives. Please try again.");
+      } finally {
+        setPerspectivesLoading(false);
+      }
+    }
     if (debate?.id) {
       loadArguments();
       loadPoll();
+      loadPerspectives();
     }
   }, [debate?.id]);
 
@@ -429,268 +445,495 @@ export default function DebateRoom({ debate, user }) {
             </p>
           </div>
 
-        {/* Arguments list */}
-        <div style={{ marginBottom: '28px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-            <h3 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
-              <span>Dialogue Stream</span>
-              <span style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px', borderRadius: '12px', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
-                {argumentsList.length} arguments
-              </span>
-            </h3>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Sort by:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                style={{
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid var(--glass-border)',
-                  borderRadius: '6px',
-                  color: 'var(--text-secondary)',
-                  fontSize: '0.8rem',
-                  padding: '4px 10px',
-                  outline: 'none',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="chronological">Chronological</option>
-                <option value="credibility">Highest Credibility</option>
-              </select>
-            </div>
-          </div>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {buildTree(argumentsList).map((rootNode) => (
-              <ArgumentNode key={rootNode.id || `typing-${rootNode.username}`} node={rootNode} />
-            ))}
-          </div>
+        {/* TAB SELECTION BAR */}
+        <div style={{ 
+          display: 'flex', 
+          borderBottom: '1px solid var(--glass-border)', 
+          marginBottom: '28px', 
+          gap: '8px'
+        }}>
+          <button
+            onClick={() => setActiveTab('stream')}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'stream' ? '3px solid var(--color-success)' : '3px solid transparent',
+              color: activeTab === 'stream' ? 'white' : 'var(--text-muted)',
+              padding: '12px 20px',
+              fontWeight: 700,
+              fontSize: '1.05rem',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            Dialogue Stream
+            <span style={{ 
+              fontSize: '0.75rem', 
+              fontWeight: 600, 
+              padding: '2px 8px', 
+              borderRadius: '12px', 
+              backgroundColor: activeTab === 'stream' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(255, 255, 255, 0.06)',
+              color: activeTab === 'stream' ? 'var(--color-success)' : 'var(--text-muted)'
+            }}>
+              {argumentsList.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('explorer')}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'explorer' ? '3px solid var(--color-primary)' : '3px solid transparent',
+              color: activeTab === 'explorer' ? 'white' : 'var(--text-muted)',
+              padding: '12px 20px',
+              fontWeight: 700,
+              fontSize: '1.05rem',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <Sparkles size={16} color={activeTab === 'explorer' ? 'var(--color-accent)' : 'var(--text-muted)'} style={{ fill: activeTab === 'explorer' ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
+            Perspective Explorer
+          </button>
         </div>
 
-        {/* Input box */}
-        <form onSubmit={handleSend} className="glass-card" style={{ padding: '24px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
-          <div style={{ display: 'flex', gap: '14px', marginBottom: '18px' }}>
-            <button
-              type="button"
-              onClick={() => { setStance('pro'); setMainError(''); }}
-              style={{
-                flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
-                backgroundColor: stance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.04)',
-                borderColor: stance === 'pro' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(16, 185, 129, 0.15)',
-                color: stance === 'pro' ? '#030604' : 'var(--color-success)',
-                fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
-                letterSpacing: '0.5px',
-                boxShadow: stance === 'pro' ? '0 4px 12px rgba(16, 185, 129, 0.2)' : 'none'
-              }}
-              onMouseEnter={(e) => {
-                if (stance !== 'pro') {
-                  e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.08)';
-                  e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (stance !== 'pro') {
-                  e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.04)';
-                  e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.15)';
-                }
-              }}
-            >
-              Support (Pro)
-            </button>
-            <button
-              type="button"
-              onClick={() => { setStance('con'); setMainError(''); }}
-              style={{
-                flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
-                backgroundColor: stance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.04)',
-                borderColor: stance === 'con' ? 'rgba(248, 113, 113, 0.4)' : 'rgba(248, 113, 113, 0.15)',
-                color: stance === 'con' ? '#030604' : 'var(--color-danger)',
-                fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
-                letterSpacing: '0.5px',
-                boxShadow: stance === 'con' ? '0 4px 12px rgba(248, 113, 113, 0.2)' : 'none'
-              }}
-              onMouseEnter={(e) => {
-                if (stance !== 'con') {
-                  e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.08)';
-                  e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.25)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (stance !== 'con') {
-                  e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.04)';
-                  e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.15)';
-                }
-              }}
-            >
-              Oppose (Con)
-            </button>
-          </div>
-
-          {mainError && (
-            <div style={{
-              color: 'var(--color-danger)',
-              backgroundColor: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              padding: '10px 14px',
-              borderRadius: '8px',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              marginBottom: '16px'
-            }}>
-              {mainError}
+        {activeTab === 'stream' ? (
+          <>
+            {/* Arguments list */}
+            <div style={{ marginBottom: '28px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+                <h3 style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                  <span>Dialogue Stream</span>
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Sort by:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    style={{
+                      background: 'rgba(255,255,255,0.05)',
+                      border: '1px solid var(--glass-border)',
+                      borderRadius: '6px',
+                      color: 'var(--text-secondary)',
+                      fontSize: '0.8rem',
+                      padding: '4px 10px',
+                      outline: 'none',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <option value="chronological">Chronological</option>
+                    <option value="credibility">Highest Credibility</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                {buildTree(argumentsList).map((rootNode) => (
+                  <ArgumentNode key={rootNode.id || `typing-${rootNode.username}`} node={rootNode} />
+                ))}
+              </div>
             </div>
-          )}
 
-          {stance === 'con' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '14px' }}>
-              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-warning)' }}>
-                Demonstrate you understand the main position (summarize the core topic in its strongest light):
-              </label>
-              <textarea
-                value={steelmanSummary}
-                onChange={(e) => setSteelmanSummary(e.target.value)}
-                placeholder="Summarize the core debate topic here (Steelman)..."
-                rows={2}
-                style={{
-                  width: '100%',
-                  background: 'rgba(7, 11, 8, 0.6)',
-                  border: '1px solid var(--glass-border)',
-                  borderRadius: '8px',
-                  color: 'white',
-                  fontSize: '0.95rem',
+            {/* Input box */}
+            <form id="argument-form-container" onSubmit={handleSend} className="glass-card" style={{ padding: '24px', borderRadius: '16px', border: '1px solid var(--glass-border)' }}>
+              <div style={{ display: 'flex', gap: '14px', marginBottom: '18px' }}>
+                <button
+                  type="button"
+                  onClick={() => { setStance('pro'); setMainError(''); }}
+                  style={{
+                    flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                    backgroundColor: stance === 'pro' ? 'var(--color-success)' : 'rgba(16, 185, 129, 0.04)',
+                    borderColor: stance === 'pro' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(16, 185, 129, 0.15)',
+                    color: stance === 'pro' ? '#030604' : 'var(--color-success)',
+                    fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
+                    letterSpacing: '0.5px',
+                    boxShadow: stance === 'pro' ? '0 4px 12px rgba(16, 185, 129, 0.2)' : 'none'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (stance !== 'pro') {
+                      e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.08)';
+                      e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.25)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (stance !== 'pro') {
+                      e.currentTarget.style.backgroundColor = 'rgba(16, 185, 129, 0.04)';
+                      e.currentTarget.style.borderColor = 'rgba(16, 185, 129, 0.15)';
+                    }
+                  }}
+                >
+                  Support (Pro)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setStance('con'); setMainError(''); }}
+                  style={{
+                    flex: 1, padding: '12px', borderRadius: '8px', border: '1px solid', cursor: 'pointer',
+                    backgroundColor: stance === 'con' ? 'var(--color-danger)' : 'rgba(248, 113, 113, 0.04)',
+                    borderColor: stance === 'con' ? 'rgba(248, 113, 113, 0.4)' : 'rgba(248, 113, 113, 0.15)',
+                    color: stance === 'con' ? '#030604' : 'var(--color-danger)',
+                    fontWeight: 800, transition: 'all 0.25s ease', textTransform: 'uppercase', fontSize: '0.8rem',
+                    letterSpacing: '0.5px',
+                    boxShadow: stance === 'con' ? '0 4px 12px rgba(248, 113, 113, 0.2)' : 'none'
+                  }}
+                  onMouseEnter={(e) => {
+                    if (stance !== 'con') {
+                      e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.08)';
+                      e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.25)';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (stance !== 'con') {
+                      e.currentTarget.style.backgroundColor = 'rgba(248, 113, 113, 0.04)';
+                      e.currentTarget.style.borderColor = 'rgba(248, 113, 113, 0.15)';
+                    }
+                  }}
+                >
+                  Oppose (Con)
+                </button>
+              </div>
+
+              {mainError && (
+                <div style={{
+                  color: 'var(--color-danger)',
+                  backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                  border: '1px solid rgba(239, 68, 68, 0.2)',
                   padding: '10px 14px',
-                  outline: 'none',
-                  resize: 'none',
-                  fontFamily: 'inherit'
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--color-warning)';
-                  e.currentTarget.style.boxShadow = '0 0 15px rgba(251, 191, 36, 0.15)';
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--glass-border)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              />
-            </div>
-          )}
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  marginBottom: '16px'
+                }}>
+                  {mainError}
+                </div>
+              )}
 
-          <div style={{ display: 'flex', gap: '14px' }}>
-            <textarea
-              value={newArg}
-              onChange={(e) => setNewArg(e.target.value)}
-              placeholder={`State your logical argument as ${stance.toUpperCase()}...`}
-              style={{
-                flex: 1, padding: '14px 18px', background: 'rgba(7, 11, 8, 0.6)',
-                border: '1px solid var(--glass-border)', borderRadius: '8px',
-                color: 'white', fontSize: '0.95rem', fontFamily: 'inherit',
-                resize: 'none', height: '65px', outline: 'none',
-                transition: 'all 0.25s ease'
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = stance === 'pro' ? 'var(--color-success)' : 'var(--color-danger)';
-                e.currentTarget.style.boxShadow = stance === 'pro' ? '0 0 15px rgba(16, 185, 129, 0.15)' : '0 0 15px rgba(248, 113, 113, 0.15)';
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = 'var(--glass-border)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            />
-            <Button 
-              type="submit" 
-              disabled={!newArg.trim() || (stance === 'con' && !steelmanSummary.trim())}
-              style={{ width: '65px', height: '65px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Send size={20} />
-            </Button>
+              {stance === 'con' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '14px' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--color-warning)' }}>
+                    Demonstrate you understand the main position (summarize the core topic in its strongest light):
+                  </label>
+                  <textarea
+                    value={steelmanSummary}
+                    onChange={(e) => setSteelmanSummary(e.target.value)}
+                    placeholder="Summarize the core debate topic here (Steelman)..."
+                    rows={2}
+                    style={{
+                      width: '100%',
+                      background: 'rgba(7, 11, 8, 0.6)',
+                      border: '1px solid var(--glass-border)',
+                      borderRadius: '8px',
+                      color: 'white',
+                      fontSize: '0.95rem',
+                      padding: '10px 14px',
+                      outline: 'none',
+                      resize: 'none',
+                      fontFamily: 'inherit'
+                    }}
+                    onFocus={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--color-warning)';
+                      e.currentTarget.style.boxShadow = '0 0 15px rgba(251, 191, 36, 0.15)';
+                    }}
+                    onBlur={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--glass-border)';
+                      e.currentTarget.style.boxShadow = 'none';
+                    }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '14px' }}>
+                <textarea
+                  value={newArg}
+                  onChange={(e) => setNewArg(e.target.value)}
+                  placeholder={`State your logical argument as ${stance.toUpperCase()}...`}
+                  style={{
+                    flex: 1, padding: '14px 18px', background: 'rgba(7, 11, 8, 0.6)',
+                    border: '1px solid var(--glass-border)', borderRadius: '8px',
+                    color: 'white', fontSize: '0.95rem', fontFamily: 'inherit',
+                    resize: 'none', height: '65px', outline: 'none',
+                    transition: 'all 0.25s ease'
+                  }}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = stance === 'pro' ? 'var(--color-success)' : 'var(--color-danger)';
+                    e.currentTarget.style.boxShadow = stance === 'pro' ? '0 0 15px rgba(16, 185, 129, 0.15)' : '0 0 15px rgba(248, 113, 113, 0.15)';
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--glass-border)';
+                    e.currentTarget.style.boxShadow = 'none';
+                  }}
+                />
+                <Button 
+                  type="submit" 
+                  disabled={!newArg.trim() || (stance === 'con' && !steelmanSummary.trim())}
+                  style={{ width: '65px', height: '65px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Send size={20} />
+                </Button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Sparkles size={16} color="var(--color-accent)" style={{ fill: aiSparring ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Practice Mode: Spar with Socrates-Bot</span>
+                  </div>
+                  
+                  <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={aiSparring} 
+                      onChange={(e) => setAiSparring(e.target.checked)} 
+                      style={{ opacity: 0, width: 0, height: 0 }} 
+                    />
+                    <span style={{
+                      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                      backgroundColor: aiSparring ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
+                      transition: '.4s', borderRadius: '34px',
+                      boxShadow: aiSparring ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                    }} />
+                    <span style={{
+                      position: 'absolute', content: '""', height: '16px', width: '16px',
+                      left: aiSparring ? '24px' : '3px', bottom: '3px',
+                      backgroundColor: aiSparring ? '#030604' : '#f4f6f5',
+                      transition: '.4s', borderRadius: '50%'
+                    }} />
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Lock size={16} color="#fbbf24" style={{ fill: isAnonymous ? 'rgba(251, 191, 36, 0.2)' : 'none' }} />
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Post Anonymously 🔒 (Zero-Linkage Safety)</span>
+                  </div>
+                  
+                  <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={isAnonymous} 
+                      onChange={(e) => setIsAnonymous(e.target.checked)} 
+                      style={{ opacity: 0, width: 0, height: 0 }} 
+                    />
+                    <span style={{
+                      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                      backgroundColor: isAnonymous ? '#fbbf24' : 'rgba(255,255,255,0.1)',
+                      transition: '.4s', borderRadius: '34px',
+                      boxShadow: isAnonymous ? '0 0 10px rgba(251, 191, 36, 0.4)' : 'none'
+                    }} />
+                    <span style={{
+                      position: 'absolute', content: '""', height: '16px', width: '16px',
+                      left: isAnonymous ? '24px' : '3px', bottom: '3px',
+                      backgroundColor: isAnonymous ? '#030604' : '#f4f6f5',
+                      transition: '.4s', borderRadius: '50%'
+                    }} />
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Sparkles size={16} color="var(--color-primary)" style={{ fill: aiDevilsAdvocate ? 'rgba(16, 185, 129, 0.2)' : 'none' }} />
+                    <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Prevent Echo Chambers (Devil's Advocate) 😈</span>
+                  </div>
+                  
+                  <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
+                    <input 
+                      type="checkbox" 
+                      checked={aiDevilsAdvocate} 
+                      onChange={(e) => setAiDevilsAdvocate(e.target.checked)} 
+                      style={{ opacity: 0, width: 0, height: 0 }} 
+                    />
+                    <span style={{
+                      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+                      backgroundColor: aiDevilsAdvocate ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
+                      transition: '.4s', borderRadius: '34px',
+                      boxShadow: aiDevilsAdvocate ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
+                    }} />
+                    <span style={{
+                      position: 'absolute', content: '""', height: '16px', width: '16px',
+                      left: aiDevilsAdvocate ? '24px' : '3px', bottom: '3px',
+                      backgroundColor: aiDevilsAdvocate ? '#030604' : '#f4f6f5',
+                      transition: '.4s', borderRadius: '50%'
+                    }} />
+                  </label>
+                </div>
+              </div>
+            </form>
+          </>
+        ) : (
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '28px' }}>
+            <div style={{ 
+              padding: '24px', 
+              borderRadius: '16px', 
+              background: 'var(--glass-bg)', 
+              border: '1px solid var(--glass-border)',
+              boxShadow: 'var(--shadow-glass)'
+            }}>
+              <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'white', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                <Sparkles size={20} color="var(--color-accent)" style={{ fill: 'rgba(52, 211, 153, 0.15)' }} />
+                Perspective Explorer
+              </h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: '24px', marginTop: '6px' }}>
+                Learn and explore the strongest viewpoints and philosophical frameworks surrounding this topic. Drafting arguments from these frameworks helps you engage with diverse viewpoints.
+              </p>
+
+              {perspectivesLoading ? (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '40px 0', gap: '12px' }}>
+                  <div style={{
+                    width: '32px', height: '32px', border: '3px solid rgba(16, 185, 129, 0.1)',
+                    borderTop: '3px solid var(--color-primary)', borderRadius: '50%',
+                    animation: 'spin 1s linear infinite'
+                  }} />
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>Analyzing topic and generating key viewpoints...</p>
+                </div>
+              ) : perspectivesError ? (
+                <div style={{ textAlign: 'center', padding: '20px', color: 'var(--color-danger)' }}>
+                  {perspectivesError}
+                </div>
+              ) : perspectives.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)' }}>
+                  No viewpoints found for this topic.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  {perspectives.map((p, idx) => {
+                    let stanceColor = 'var(--text-muted)';
+                    let stanceBg = 'rgba(255, 255, 255, 0.05)';
+                    if (p.stance === 'pro') {
+                      stanceColor = 'var(--color-success)';
+                      stanceBg = 'rgba(16, 185, 129, 0.1)';
+                    } else if (p.stance === 'con') {
+                      stanceColor = 'var(--color-danger)';
+                      stanceBg = 'rgba(239, 68, 68, 0.1)';
+                    }
+                    
+                    return (
+                      <div key={idx} style={{
+                        padding: '20px',
+                        borderRadius: '12px',
+                        background: 'rgba(7, 11, 8, 0.4)',
+                        border: '1px solid rgba(255, 255, 255, 0.05)',
+                        transition: 'all 0.3s ease',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '12px'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.borderColor = p.stance === 'pro' ? 'rgba(16, 185, 129, 0.25)' : (p.stance === 'con' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255, 255, 255, 0.12)');
+                        e.currentTarget.style.background = 'rgba(7, 11, 8, 0.6)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.05)';
+                        e.currentTarget.style.background = 'rgba(7, 11, 8, 0.4)';
+                      }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'white', margin: 0 }}>
+                            {p.name}
+                          </h4>
+                          <span style={{
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            color: stanceColor,
+                            backgroundColor: stanceBg,
+                            padding: '4px 10px',
+                            borderRadius: '12px',
+                            border: `1px solid ${stanceColor}30`,
+                            letterSpacing: '0.5px'
+                          }}>
+                            Stance: {p.stance}
+                          </span>
+                        </div>
+
+                        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.5, margin: 0, fontStyle: 'italic' }}>
+                          "{p.core_thesis}"
+                        </p>
+
+                        <div style={{ marginTop: '4px' }}>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>
+                            Key Arguments
+                          </div>
+                          <ul style={{ paddingLeft: '18px', margin: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {p.key_arguments.map((arg, argIdx) => (
+                              <li key={argIdx} style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.4 }}>
+                                {arg}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '12px', marginTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.05)', paddingTop: '12px' }}>
+                          <button
+                            onClick={() => {
+                              setStance(p.stance === 'neutral' ? 'pro' : p.stance);
+                              setNewArg(`Regarding the ${p.name}: `);
+                              setActiveTab('stream');
+                              setTimeout(() => {
+                                document.getElementById('argument-form-container')?.scrollIntoView({ behavior: 'smooth' });
+                              }, 100);
+                            }}
+                            className="btn btn-secondary"
+                            style={{
+                              padding: '6px 14px',
+                              fontSize: '0.8rem',
+                              borderRadius: '6px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Draft Argument
+                          </button>
+                          <button
+                            onClick={() => {
+                              const oppositeStance = p.stance === 'pro' ? 'con' : 'pro';
+                              setStance(oppositeStance);
+                              if (oppositeStance === 'con') {
+                                setSteelmanSummary(p.core_thesis);
+                              }
+                              setNewArg(`Challenging the ${p.name} position: `);
+                              setActiveTab('stream');
+                              setTimeout(() => {
+                                document.getElementById('argument-form-container')?.scrollIntoView({ behavior: 'smooth' });
+                              }, 100);
+                            }}
+                            className="btn"
+                            style={{
+                              padding: '6px 14px',
+                              fontSize: '0.8rem',
+                              borderRadius: '6px',
+                              background: 'transparent',
+                              border: '1px solid var(--glass-border)',
+                              color: 'var(--text-secondary)',
+                              cursor: 'pointer'
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.color = 'white';
+                              e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.3)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.color = 'var(--text-secondary)';
+                              e.currentTarget.style.borderColor = 'var(--glass-border)';
+                            }}
+                          >
+                            Challenge Viewpoint
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Sparkles size={16} color="var(--color-accent)" style={{ fill: aiSparring ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Practice Mode: Spar with Socrates-Bot</span>
-              </div>
-              
-              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
-                <input 
-                  type="checkbox" 
-                  checked={aiSparring} 
-                  onChange={(e) => setAiSparring(e.target.checked)} 
-                  style={{ opacity: 0, width: 0, height: 0 }} 
-                />
-                <span style={{
-                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                  backgroundColor: aiSparring ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                  transition: '.4s', borderRadius: '34px',
-                  boxShadow: aiSparring ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
-                }} />
-                <span style={{
-                  position: 'absolute', content: '""', height: '16px', width: '16px',
-                  left: aiSparring ? '24px' : '3px', bottom: '3px',
-                  backgroundColor: aiSparring ? '#030604' : '#f4f6f5',
-                  transition: '.4s', borderRadius: '50%'
-                }} />
-              </label>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Lock size={16} color="#fbbf24" style={{ fill: isAnonymous ? 'rgba(251, 191, 36, 0.2)' : 'none' }} />
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Post Anonymously 🔒 (Zero-Linkage Safety)</span>
-              </div>
-              
-              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
-                <input 
-                  type="checkbox" 
-                  checked={isAnonymous} 
-                  onChange={(e) => setIsAnonymous(e.target.checked)} 
-                  style={{ opacity: 0, width: 0, height: 0 }} 
-                />
-                <span style={{
-                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                  backgroundColor: isAnonymous ? '#fbbf24' : 'rgba(255,255,255,0.1)',
-                  transition: '.4s', borderRadius: '34px',
-                  boxShadow: isAnonymous ? '0 0 10px rgba(251, 191, 36, 0.4)' : 'none'
-                }} />
-                <span style={{
-                  position: 'absolute', content: '""', height: '16px', width: '16px',
-                  left: isAnonymous ? '24px' : '3px', bottom: '3px',
-                  backgroundColor: isAnonymous ? '#030604' : '#f4f6f5',
-                  transition: '.4s', borderRadius: '50%'
-                }} />
-              </label>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Sparkles size={16} color="var(--color-primary)" style={{ fill: aiDevilsAdvocate ? 'rgba(16, 185, 129, 0.2)' : 'none' }} />
-                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Prevent Echo Chambers (Devil's Advocate) 😈</span>
-              </div>
-              
-              <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '22px', cursor: 'pointer' }}>
-                <input 
-                  type="checkbox" 
-                  checked={aiDevilsAdvocate} 
-                  onChange={(e) => setAiDevilsAdvocate(e.target.checked)} 
-                  style={{ opacity: 0, width: 0, height: 0 }} 
-                />
-                <span style={{
-                  position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                  backgroundColor: aiDevilsAdvocate ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                  transition: '.4s', borderRadius: '34px',
-                  boxShadow: aiDevilsAdvocate ? '0 0 10px rgba(16, 185, 129, 0.4)' : 'none'
-                }} />
-                <span style={{
-                  position: 'absolute', content: '""', height: '16px', width: '16px',
-                  left: aiDevilsAdvocate ? '24px' : '3px', bottom: '3px',
-                  backgroundColor: aiDevilsAdvocate ? '#030604' : '#f4f6f5',
-                  transition: '.4s', borderRadius: '50%'
-                }} />
-              </label>
-            </div>
-          </div>
-        </form>
+        )}
       </div>
 
       {/* Sidebar options */}

@@ -24,6 +24,17 @@ def read_debate(debate_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Debate not found")
     return db_debate
 
+@router.get("/{debate_id}/perspectives")
+def read_debate_perspectives(debate_id: int, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+    
+    from app.services.ai_service import generate_perspectives
+    perspectives = generate_perspectives(db_debate.title, db_debate.description)
+    return {"topic": db_debate.title, "perspectives": perspectives}
+
+
 from pydantic import BaseModel
 from typing import Optional
 from fastapi import Request
