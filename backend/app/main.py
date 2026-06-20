@@ -185,6 +185,22 @@ def get_leaderboard(db: Session = Depends(get_db)):
                     score -= 150
             if arg.is_flagged:
                 score -= 100
+
+        # Rewards for Opinion Evolution Map
+        from app.models.opinion_evolution import OpinionEvolution
+        evolutions = db.query(OpinionEvolution).filter(OpinionEvolution.user_id == u.id).order_by(OpinionEvolution.created_at.asc()).all()
+        score += len(evolutions) * 10
+        
+        if len(evolutions) > 1:
+            first_pos = evolutions[0].position
+            has_shifted = False
+            for ev in evolutions[1:]:
+                if ev.position != first_pos:
+                    has_shifted = True
+                    break
+            if has_shifted:
+                score += 100
+
                 
         if score >= 1500:
             badge = "Grand Master"

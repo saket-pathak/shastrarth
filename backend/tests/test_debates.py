@@ -668,3 +668,95 @@ def test_get_debate_perspectives():
         assert len(p["key_arguments"]) == 3
 
 
+def test_opinion_evolution():
+    import uuid
+    uid = uuid.uuid4().hex[:6]
+    username = f"evouser_{uid}"
+    email = f"evo_{uid}@example.com"
+    password = "evopassword"
+
+    # 1. Register a new user
+    user_data = {
+        "username": username,
+        "email": email,
+        "password": password
+    }
+    reg_res = client.post("/auth/register", json=user_data)
+    assert reg_res.status_code in [200, 201]
+    
+    # 2. Login to get the token
+    login_res = client.post("/auth/login", json={
+        "email": email,
+        "password": password
+    })
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 3. Create a debate
+    debate_res = client.post(
+        "/debates",
+        json={"title": f"Opinion Evolution Test Debate {uid}", "description": "Testing opinion shifts"},
+        headers=headers
+    )
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 3b. Fetch initial leaderboard score for dynamic comparison
+    leaderboard_res0 = client.get("/leaderboard", headers=headers)
+    assert leaderboard_res0.status_code == 200
+    leaderboard0 = leaderboard_res0.json()
+    user_entry0 = next((u for u in leaderboard0 if u["name"] == username), None)
+    initial_score = user_entry0["points"] if user_entry0 else 1000
+    
+    # 4. Post an initial opinion
+    initial_op = {
+        "stage": "Initial Position",
+        "position": "Strongly Against",
+        "reason": "Initial reaction",
+        "trigger_argument_id": None
+    }
+    op_res1 = client.post(f"/debates/{debate_id}/opinion-evolution", json=initial_op, headers=headers)
+    assert op_res1.status_code in [200, 201]
+    op1_data = op_res1.json()
+    assert op1_data["stage"] == "Initial Position"
+    assert op1_data["position"] == "Strongly Against"
+    assert op1_data["username"] == username
+    
+    # 5. Fetch opinion evolution history
+    history_res1 = client.get(f"/debates/{debate_id}/opinion-evolution", headers=headers)
+    assert history_res1.status_code == 200
+    history1 = history_res1.json()
+    assert len(history1) >= 1
+    assert any(h["position"] == "Strongly Against" and h["username"] == username for h in history1)
+    
+    # 6. Check leaderboard score
+    leaderboard_res1 = client.get("/leaderboard", headers=headers)
+    assert leaderboard_res1.status_code == 200
+    leaderboard1 = leaderboard_res1.json()
+    user_entry1 = next((u for u in leaderboard1 if u["name"] == username), None)
+    assert user_entry1 is not None
+    # Expected points: initial_score + 1 * 10 (one evolution) = initial_score + 10
+    assert user_entry1["points"] == initial_score + 10
+    
+    # 7. Post a stance update with a different position
+    update_op = {
+        "stage": "After Counterargument",
+        "position": "Neutral",
+        "reason": "Felt convinced by new perspectives",
+        "trigger_argument_id": None
+    }
+    op_res2 = client.post(f"/debates/{debate_id}/opinion-evolution", json=update_op, headers=headers)
+    assert op_res2.status_code in [200, 201]
+    
+    # 8. Check leaderboard score again
+    leaderboard_res2 = client.get("/leaderboard", headers=headers)
+    assert leaderboard_res2.status_code == 200
+    leaderboard2 = leaderboard_res2.json()
+    user_entry2 = next((u for u in leaderboard2 if u["name"] == username), None)
+    assert user_entry2 is not None
+    # Expected points: initial_score + 2 * 10 (two evolutions) + 100 (mind evolved bonus) = initial_score + 120
+    assert user_entry2["points"] == initial_score + 120
+
+
+

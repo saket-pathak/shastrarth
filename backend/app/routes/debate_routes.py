@@ -444,3 +444,71 @@ async def vote_debate_poll(debate_id: int, vote_data: PollVoteInput, request: Re
     })
     
     return {"message": "Vote registered successfully", "votes": votes_summary}
+
+
+from app.models.opinion_evolution import OpinionEvolution
+
+class OpinionEvolutionInput(BaseModel):
+    stage: str
+    position: str
+    reason: Optional[str] = None
+    trigger_argument_id: Optional[int] = None
+
+@router.post("/{debate_id}/opinion-evolution")
+async def add_opinion_evolution(debate_id: int, input_data: OpinionEvolutionInput, request: Request, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+        
+    user = getattr(request.state, "user", None)
+    user_id = user.get("user_id") if user else None
+    
+    username = None
+    if user_id:
+        from app.models.user import User
+        db_user = db.query(User).filter(User.id == user_id).first()
+        if db_user:
+            username = db_user.username
+            
+    record = OpinionEvolution(
+        debate_id=debate_id,
+        user_id=user_id,
+        username=username or "Anonymous",
+        stage=input_data.stage,
+        position=input_data.position,
+        reason=input_data.reason,
+        trigger_argument_id=input_data.trigger_argument_id
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    
+    try:
+        from app.services.socket_service import manager
+        await manager.broadcast_to_debate(debate_id, {
+            "type": "opinion_evolution_update",
+            "record": {
+                "id": record.id,
+                "debate_id": record.debate_id,
+                "user_id": record.user_id,
+                "username": record.username,
+                "stage": record.stage,
+                "position": record.position,
+                "reason": record.reason,
+                "trigger_argument_id": record.trigger_argument_id
+            }
+        })
+    except Exception:
+        pass
+        
+    return record
+
+@router.get("/{debate_id}/opinion-evolution")
+def read_opinion_evolutions(debate_id: int, db: Session = Depends(get_db)):
+    db_debate = get_debate_by_id(db, debate_id)
+    if not db_debate:
+        raise HTTPException(status_code=404, detail="Debate not found")
+        
+    records = db.query(OpinionEvolution).filter(OpinionEvolution.debate_id == debate_id).all()
+    return records
+

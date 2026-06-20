@@ -26,3 +26,15 @@ export async function getDebatePerspectives(id) {
   return request(`/debates/${id}/perspectives`);
 }
 
+export async function getOpinionEvolution(id) {
+  return request(`/debates/${id}/opinion-evolution`);
+}
+
+export async function postOpinionEvolution(id, data) {
+  return request(`/debates/${id}/opinion-evolution`, {
+    method: 'POST',
+    body: JSON.stringify(data)
+  });
+}
+
+

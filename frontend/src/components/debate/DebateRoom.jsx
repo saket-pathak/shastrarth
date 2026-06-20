@@ -83,6 +83,23 @@ export default function DebateRoom({ debate, user }) {
   const [steelmanSummary, setSteelmanSummary] = useState('');
   const [mainError, setMainError] = useState('');
 
+  // Perspective Explorer state
+  const [activeTab, setActiveTab] = useState('stream'); // 'stream', 'explorer', or 'evolution'
+  const [perspectives, setPerspectives] = useState([]);
+  const [perspectivesLoading, setPerspectivesLoading] = useState(false);
+  const [perspectivesError, setPerspectivesError] = useState('');
+
+  // Opinion Evolution state
+  const [opinionHistory, setOpinionHistory] = useState([]);
+  const [opinionLoading, setOpinionLoading] = useState(false);
+  const [opinionError, setOpinionError] = useState('');
+  const [showStanceUpdateForm, setShowStanceUpdateForm] = useState(false);
+  const [evolutionStage, setEvolutionStage] = useState('After Evidence');
+  const [evolutionStance, setEvolutionStance] = useState('Neutral');
+  const [evolutionReason, setEvolutionReason] = useState('');
+  const [evolutionTriggerArgId, setEvolutionTriggerArgId] = useState('');
+
+
   // Invite & Remind states
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -128,10 +145,26 @@ export default function DebateRoom({ debate, user }) {
         setPerspectivesLoading(false);
       }
     }
+    async function loadOpinionHistory() {
+      setOpinionLoading(true);
+      setOpinionError('');
+      try {
+        const res = await request(`/debates/${debate.id}/opinion-evolution`);
+        if (res) {
+          setOpinionHistory(res);
+        }
+      } catch (err) {
+        console.error("Failed to load opinion history:", err);
+        setOpinionError("Could not load opinion history.");
+      } finally {
+        setOpinionLoading(false);
+      }
+    }
     if (debate?.id) {
       loadArguments();
       loadPoll();
       loadPerspectives();
+      loadOpinionHistory();
     }
   }, [debate?.id]);
 
@@ -164,6 +197,11 @@ export default function DebateRoom({ debate, user }) {
       }));
     } else if (data && data.type === 'poll_update') {
       setPollVotes(data.votes);
+    } else if (data && data.type === 'opinion_evolution_update') {
+      setOpinionHistory(prev => {
+        if (prev.some(o => o.id === data.record.id)) return prev;
+        return [...prev, data.record];
+      });
     }
   });
 
@@ -213,6 +251,32 @@ export default function DebateRoom({ debate, user }) {
       setUserVote(type);
     } catch (err) {
       console.error("Failed to register poll vote:", err);
+    }
+  };
+
+  const handleLogEvolution = async (e) => {
+    e.preventDefault();
+    const myHistory = opinionHistory.filter(o => user && o.username === user.username);
+    const isInitial = myHistory.length === 0;
+    try {
+      const data = {
+        stage: isInitial ? "Initial Position" : evolutionStage,
+        position: evolutionStance,
+        reason: evolutionReason,
+        trigger_argument_id: evolutionTriggerArgId ? Number(evolutionTriggerArgId) : null
+      };
+      
+      const res = await request(`/debates/${debate.id}/opinion-evolution`, {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+      
+      setOpinionHistory(prev => [...prev, res]);
+      setEvolutionReason('');
+      setEvolutionTriggerArgId('');
+      setShowStanceUpdateForm(false);
+    } catch (err) {
+      console.error("Failed to log opinion evolution:", err);
     }
   };
 
@@ -501,9 +565,29 @@ export default function DebateRoom({ debate, user }) {
             <Sparkles size={16} color={activeTab === 'explorer' ? 'var(--color-accent)' : 'var(--text-muted)'} style={{ fill: activeTab === 'explorer' ? 'rgba(52, 211, 153, 0.2)' : 'none' }} />
             Perspective Explorer
           </button>
+          <button
+            onClick={() => setActiveTab('evolution')}
+            style={{
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'evolution' ? '3px solid var(--color-warning)' : '3px solid transparent',
+              color: activeTab === 'evolution' ? 'white' : 'var(--text-muted)',
+              padding: '12px 20px',
+              fontWeight: 700,
+              fontSize: '1.05rem',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}
+          >
+            <Users size={16} color={activeTab === 'evolution' ? '#fbbf24' : 'var(--text-muted)'} />
+            Evolution Map
+          </button>
         </div>
 
-        {activeTab === 'stream' ? (
+        {activeTab === 'stream' && (
           <>
             {/* Arguments list */}
             <div style={{ marginBottom: '28px' }}>
@@ -765,7 +849,9 @@ export default function DebateRoom({ debate, user }) {
               </div>
             </form>
           </>
-        ) : (
+        )}
+
+        {activeTab === 'explorer' && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '28px' }}>
             <div style={{ 
               padding: '24px', 
@@ -934,6 +1020,304 @@ export default function DebateRoom({ debate, user }) {
             </div>
           </div>
         )}
+
+        {activeTab === 'evolution' && (
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', marginBottom: '28px' }}>
+            <div style={{ 
+              padding: '24px', 
+              borderRadius: '16px', 
+              background: 'var(--glass-bg)', 
+              border: '1px solid var(--glass-border)',
+              boxShadow: 'var(--shadow-glass)'
+            }}>
+              <h3 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'white', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}>
+                <Users size={20} color="#fbbf24" />
+                Opinion Evolution Map
+              </h3>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.5, marginBottom: '24px', marginTop: '6px' }}>
+                Track how your opinions shift as you read arguments and check in on evidence. The platform rewards self-reflection and intellectual growth over simply winning.
+              </p>
+
+              {!user ? (
+                <div style={{ textAlign: 'center', padding: '30px 20px', border: '1px dashed var(--glass-border)', borderRadius: '12px' }}>
+                  <p style={{ color: 'var(--text-muted)', marginBottom: '16px' }}>
+                    Please sign in to log your position, track your opinion evolution timeline, and earn reputation points.
+                  </p>
+                  <a href="/login" className="btn btn-secondary" style={{ padding: '8px 16px', fontSize: '0.9rem', display: 'inline-block' }}>
+                    Go to Login
+                  </a>
+                </div>
+              ) : (
+                <div>
+                  {opinionLoading ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '30px 0', gap: '10px' }}>
+                      <div style={{
+                        width: '24px', height: '24px', border: '3px solid rgba(16, 185, 129, 0.1)',
+                        borderTop: '3px solid var(--color-primary)', borderRadius: '50%',
+                        animation: 'spin 1s linear infinite'
+                      }} />
+                      <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>Loading stance history...</p>
+                    </div>
+                  ) : (
+                    <div>
+                      {/* Personal Timeline */}
+                      <div style={{ marginBottom: '32px' }}>
+                        <h4 style={{ fontSize: '1.05rem', fontWeight: 700, color: 'white', marginBottom: '16px', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '6px' }}>
+                          My Stance History
+                        </h4>
+
+                        {opinionHistory.filter(o => o.username === user.username).length === 0 ? (
+                          <div style={{ padding: '24px', borderRadius: '12px', background: 'rgba(7, 11, 8, 0.3)', border: '1px solid rgba(255,255,255,0.03)', textAlign: 'center' }}>
+                            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '16px' }}>
+                              You haven't recorded your starting stance on this topic yet.
+                            </p>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center', marginBottom: '16px' }}>
+                              {["Strongly Against", "Slightly Against", "Neutral", "Slightly Supportive", "Strongly Supportive"].map(pos => (
+                                <button
+                                  key={pos}
+                                  onClick={() => setEvolutionStance(pos)}
+                                  style={{
+                                    padding: '6px 12px', fontSize: '0.8rem', borderRadius: '6px', cursor: 'pointer', border: '1px solid',
+                                    backgroundColor: evolutionStance === pos ? 'var(--color-primary)' : 'rgba(255,255,255,0.03)',
+                                    borderColor: evolutionStance === pos ? 'var(--color-primary)' : 'var(--glass-border)',
+                                    color: evolutionStance === pos ? '#030604' : 'var(--text-secondary)',
+                                    fontWeight: 700, transition: 'all 0.25s'
+                                  }}
+                                >
+                                  {pos}
+                                </button>
+                              ))}
+                            </div>
+                            <form onSubmit={handleLogEvolution} style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '400px', margin: '0 auto' }}>
+                              <input
+                                type="text"
+                                placeholder="Explain your initial thoughts (optional)..."
+                                value={evolutionReason}
+                                onChange={e => setEvolutionReason(e.target.value)}
+                                style={{
+                                  padding: '8px 12px', fontSize: '0.85rem', background: 'rgba(7, 11, 8, 0.5)',
+                                  border: '1px solid var(--glass-border)', borderRadius: '6px', color: 'white', outline: 'none'
+                                }}
+                              />
+                              <Button type="submit" style={{ fontSize: '0.85rem', padding: '8px 16px' }}>
+                                Register Starting Position (+10 pts)
+                              </Button>
+                            </form>
+                          </div>
+                        ) : (
+                          <div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', position: 'relative', paddingLeft: '20px', borderLeft: '2px solid rgba(255,255,255,0.06)' }}>
+                              {opinionHistory.filter(o => o.username === user.username).map((item, index) => {
+                                let badgeColor = 'var(--text-muted)';
+                                if (item.position.includes("Supportive")) badgeColor = 'var(--color-success)';
+                                if (item.position.includes("Against")) badgeColor = 'var(--color-danger)';
+                                if (item.position === "Neutral") badgeColor = '#9ca3af';
+
+                                const triggerArg = argumentsList.find(a => a.id === item.trigger_argument_id);
+
+                                return (
+                                  <div key={item.id} style={{ position: 'relative' }}>
+                                    <div style={{
+                                      position: 'absolute', left: '-27px', top: '4px', width: '12px', height: '12px',
+                                      borderRadius: '50%', backgroundColor: index === 0 ? 'var(--color-primary)' : 'var(--color-warning)',
+                                      border: '2px solid #070b08', boxShadow: '0 0 8px rgba(251, 191, 36, 0.4)'
+                                    }} />
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <span style={{ fontSize: '0.8' + 'rem', fontWeight: 700, color: 'var(--color-accent)' }}>
+                                        {item.stage}
+                                      </span>
+                                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                        {new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                      </span>
+                                    </div>
+                                    <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'white', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <span>Stance:</span>
+                                      <span style={{ color: badgeColor }}>{item.position}</span>
+                                    </div>
+                                    {item.reason && (
+                                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                                        "{item.reason}"
+                                      </p>
+                                    )}
+                                    {triggerArg && (
+                                      <div style={{
+                                        marginTop: '6px', padding: '6px 10px', borderRadius: '6px',
+                                        backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.04)',
+                                        fontSize: '0.8rem', color: 'var(--text-muted)'
+                                      }}>
+                                        💡 Shift triggered by argument by <strong>{triggerArg.username}</strong>:
+                                        <div style={{ fontStyle: 'italic', marginTop: '2px', color: 'var(--text-secondary)' }}>
+                                          "{triggerArg.content.substring(0, 75)}..."
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {!showStanceUpdateForm ? (
+                              <Button
+                                onClick={() => {
+                                  setShowStanceUpdateForm(true);
+                                  const userLogs = opinionHistory.filter(o => o.username === user.username);
+                                  if (userLogs.length > 0) {
+                                    setEvolutionStance(userLogs[userLogs.length - 1].position);
+                                  }
+                                }}
+                                style={{ marginTop: '20px', fontSize: '0.85rem', padding: '8px 16px' }}
+                              >
+                                Log Stance Update (+10 pts)
+                              </Button>
+                            ) : (
+                              <form onSubmit={handleLogEvolution} style={{
+                                marginTop: '20px', padding: '20px', borderRadius: '12px',
+                                background: 'rgba(7, 11, 8, 0.4)', border: '1px solid var(--glass-border)',
+                                display: 'flex', flexDirection: 'column', gap: '14px'
+                              }}>
+                                <h5 style={{ fontSize: '0.95rem', fontWeight: 700, color: 'white', margin: 0 }}>
+                                  Record Opinion Change
+                                </h5>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Stance Update Stage:</label>
+                                  <select
+                                    value={evolutionStage}
+                                    onChange={e => setEvolutionStage(e.target.value)}
+                                    style={{
+                                      padding: '8px 10px', fontSize: '0.85rem', background: 'rgba(7, 11, 8, 0.7)',
+                                      border: '1px solid var(--glass-border)', borderRadius: '6px', color: 'white', outline: 'none'
+                                    }}
+                                  >
+                                    <option value="After Evidence">After reading new Evidence</option>
+                                    <option value="After Counterargument">After reading Counterarguments</option>
+                                    <option value="Further Reflection">Further Reflection</option>
+                                    <option value="Final Stance">Final Stance / Conclusion</option>
+                                  </select>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>New Position:</label>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                    {["Strongly Against", "Slightly Against", "Neutral", "Slightly Supportive", "Strongly Supportive"].map(pos => (
+                                      <button
+                                        type="button"
+                                        key={pos}
+                                        onClick={() => setEvolutionStance(pos)}
+                                        style={{
+                                          padding: '5px 10px', fontSize: '0.75rem', borderRadius: '4px', cursor: 'pointer', border: '1px solid',
+                                          backgroundColor: evolutionStance === pos ? 'var(--color-primary)' : 'rgba(255,255,255,0.03)',
+                                          borderColor: evolutionStance === pos ? 'var(--color-primary)' : 'var(--glass-border)',
+                                          color: evolutionStance === pos ? '#030604' : 'var(--text-secondary)',
+                                          fontWeight: 600, transition: 'all 0.25s'
+                                        }}
+                                      >
+                                        {pos}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Which argument triggered this change? (Optional):</label>
+                                  <select
+                                    value={evolutionTriggerArgId}
+                                    onChange={e => setEvolutionTriggerArgId(e.target.value)}
+                                    style={{
+                                      padding: '8px 10px', fontSize: '0.85rem', background: 'rgba(7, 11, 8, 0.7)',
+                                      border: '1px solid var(--glass-border)', borderRadius: '6px', color: 'white', outline: 'none'
+                                    }}
+                                  >
+                                    <option value="">-- No specific argument --</option>
+                                    {argumentsList.map(a => (
+                                      <option key={a.id} value={a.id}>
+                                        {a.username}: {a.content.substring(0, 60)}...
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Explain what caused this shift (optional):</label>
+                                  <textarea
+                                    placeholder="Explain your reasoning here..."
+                                    value={evolutionReason}
+                                    onChange={e => setEvolutionReason(e.target.value)}
+                                    rows={2}
+                                    style={{
+                                      padding: '8px 12px', fontSize: '0.85rem', background: 'rgba(7, 11, 8, 0.7)',
+                                      border: '1px solid var(--glass-border)', borderRadius: '6px', color: 'white',
+                                      resize: 'none', outline: 'none', fontFamily: 'inherit'
+                                    }}
+                                  />
+                                </div>
+
+                                <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '6px' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowStanceUpdateForm(false)}
+                                    style={{
+                                      padding: '6px 14px', fontSize: '0.8rem', background: 'transparent',
+                                      border: '1px solid var(--glass-border)', borderRadius: '6px',
+                                      color: 'var(--text-secondary)', cursor: 'pointer'
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <Button type="submit" style={{ fontSize: '0.8rem', padding: '6px 14px' }}>
+                                    Save Update
+                                  </Button>
+                                </div>
+                              </form>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Community Statistics */}
+                      <div style={{ padding: '16px 20px', borderRadius: '12px', background: 'rgba(251, 191, 36, 0.03)', border: '1px solid rgba(251, 191, 36, 0.08)' }}>
+                        <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#fbbf24', margin: '0 0 10px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span>Community Mind-Shift Stats</span>
+                        </h4>
+                        {(() => {
+                          const userGroups = {};
+                          opinionHistory.forEach(item => {
+                            if (!userGroups[item.username]) {
+                              userGroups[item.username] = [];
+                            }
+                            userGroups[item.username].push(item);
+                          });
+
+                          let shiftCount = 0;
+                          Object.values(userGroups).forEach(logs => {
+                            if (logs.length > 1) {
+                              const sorted = [...logs].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+                              if (sorted[0].position !== sorted[sorted.length - 1].position) {
+                                shiftCount++;
+                              }
+                            }
+                          });
+
+                          return (
+                            <div>
+                              <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                                🌟 <strong>{shiftCount} debaters</strong> in this room have evolved their opinions!
+                              </p>
+                              <p style={{ margin: '8px 0 0 0', fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic', lineHeight: 1.4 }}>
+                                "Shastrarth values active listening and rational reflection. Updating your stance in the face of compelling logic is the highest indicator of rational integrity."
+                              </p>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
       </div>
 
       {/* Sidebar options */}
