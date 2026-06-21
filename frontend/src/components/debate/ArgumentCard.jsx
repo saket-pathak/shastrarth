@@ -668,6 +668,16 @@ export default function ArgumentCard({ arg }) {
                   { name: 'Ad hominem attack', points: breakdown.ad_hominem, max: -30, explanation: breakdown.reasoning?.ad_hominem, isPenalty: true },
                 ];
 
+                if (breakdown.citation_dumping !== undefined) {
+                  factors.push({
+                    name: 'Citation dumping penalty',
+                    points: breakdown.citation_dumping,
+                    max: -40,
+                    explanation: breakdown.reasoning?.citation_dumping,
+                    isPenalty: true
+                  });
+                }
+
                 const getCredColor = (score) => {
                   if (score >= 75) return 'var(--color-accent)';
                   if (score >= 50) return 'var(--color-warning)';

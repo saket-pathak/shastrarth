@@ -544,9 +544,10 @@ def calculate_credibility_score(content: str) -> dict:
     4. Logical consistency (up to +25 points): award up to +25 points for coherence, logical structure, lack of logical fallacies.
     5. Emotional language (up to -10 points penalty): deduct up to -10 points if the language is overly emotional, dramatic, or subjective.
     6. Ad hominem attack (up to -30 points penalty): deduct up to -30 points if there are personal attacks, insults, or targeting of individuals/groups rather than the topic.
+    7. Citation dumping (up to -40 points penalty): deduct up to -40 points if the user dumps a large number of links/citations with little to no explanation, reasoning, or original analysis (e.g. posting 5+ links/citations with very short or missing explanations). If the user provides a small number of links (e.g. 1-3 strong studies) accompanied by a good explanation, do not penalize. Deduct -10 points for minor dumping, up to -40 points for extreme dumping (many links, no explanation).
 
     The total score is calculated as:
-    Total Score = Clamped(50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem, 0, 100)
+    Total Score = Clamped(50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem + citation_dumping, 0, 100)
 
     You MUST return the response strictly as a JSON object with the following structure (no extra formatting or markdown blocks):
     {{
@@ -555,13 +556,15 @@ def calculate_credibility_score(content: str) -> dict:
       "logical_consistency": <integer 0 to 25>,
       "emotional_language": <integer -10 to 0>,
       "ad_hominem": <integer -30 to 0>,
+      "citation_dumping": <integer -40 to 0>,
       "total_score": <integer 0 to 100>,
       "reasoning": {{
         "citation_present": "<brief explanation of the citations/sources found>",
         "peer_reviewed": "<brief explanation of peer-reviewed sources found>",
         "logical_consistency": "<brief explanation of logical consistency and any fallacies>",
         "emotional_language": "<brief explanation of emotional language usage>",
-        "ad_hominem": "<brief explanation of any ad hominem attacks found>"
+        "ad_hominem": "<brief explanation of any ad hominem attacks found>",
+        "citation_dumping": "<brief explanation of citation dumping behavior (if any)>"
       }}
     }}
     """
@@ -575,7 +578,14 @@ def calculate_credibility_score(content: str) -> dict:
             )
             data = json.loads(response.choices[0].message.content)
             # Ensure total_score matches calculation
-            calculated_score = max(0, min(100, 50 + data.get("citation_present", 0) + data.get("peer_reviewed", 0) + data.get("logical_consistency", 0) + data.get("emotional_language", 0) + data.get("ad_hominem", 0)))
+            calculated_score = max(0, min(100, 50 
+                + data.get("citation_present", 0) 
+                + data.get("peer_reviewed", 0) 
+                + data.get("logical_consistency", 0) 
+                + data.get("emotional_language", 0) 
+                + data.get("ad_hominem", 0)
+                + data.get("citation_dumping", 0)
+            ))
             data["total_score"] = calculated_score
             return data
         except Exception:
@@ -589,24 +599,37 @@ def calculate_credibility_score(content: str) -> dict:
     logical_consistency = 25
     emotional_language = 0
     ad_hominem = 0
+    citation_dumping = 0
     
     reasons = {
         "citation_present": "No citations or sources detected.",
         "peer_reviewed": "No peer-reviewed or academic citations detected.",
         "logical_consistency": "Arguments are structured logically.",
         "emotional_language": "Tone is objective and analytical.",
-        "ad_hominem": "No personal attacks or ad hominem reasoning detected."
+        "ad_hominem": "No personal attacks or ad hominem reasoning detected.",
+        "citation_dumping": "Citations are balanced and supported by explanation."
     }
     
-    # 1. Check for citations
-    has_link = bool(re.search(r'https?://[^\s]+', content))
-    has_numbered_citation = bool(re.search(r'\[\d+\]', content))
-    has_author_citation = bool(re.search(r'\([A-Z][a-z]+,\s*\d{4}\)', content))
+    # 1. Check for citations and count them
+    links = re.findall(r'https?://[^\s]+', content)
+    unique_links_count = len(set(links))
+    
+    numbered_citations = re.findall(r'\[\d+\]', content)
+    unique_numbered_count = len(set(numbered_citations))
+    
+    author_citations = re.findall(r'\([A-Z][a-z]+,\s*\d{4}\)', content)
+    unique_author_count = len(set(author_citations))
+    
+    total_citations = unique_links_count + unique_numbered_count + unique_author_count
+    
+    has_link = len(links) > 0
+    has_numbered_citation = len(numbered_citations) > 0
+    has_author_citation = len(author_citations) > 0
     has_citation_keyword = any(kw in content.lower() for kw in ["according to", "cited", "source:", "reference", "study shows"])
     
     if has_link or has_numbered_citation or has_author_citation:
         citation_present = 20
-        reasons["citation_present"] = "Explicit citations or reference links were detected in the text."
+        reasons["citation_present"] = f"Explicit citations or reference links were detected in the text ({total_citations} found)."
     elif has_citation_keyword:
         citation_present = 15
         reasons["citation_present"] = "Indirect references or source attributions were detected."
@@ -654,7 +677,34 @@ def calculate_credibility_score(content: str) -> dict:
         ad_hominem = -15
         reasons["ad_hominem"] = "Tone borders on targeting opponents rather than addressing the core argument."
         
-    total_score = max(0, min(100, 50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem))
+    # 6. Check for citation dumping (high citation count relative to reasoning word count)
+    clean_content = content
+    clean_content = re.sub(r'https?://[^\s]+', '', clean_content)
+    clean_content = re.sub(r'\[\d+\]', '', clean_content)
+    clean_content = re.sub(r'\([A-Z][a-z]+,\s*\d{4}\)', '', clean_content)
+    reasoning_words = clean_content.split()
+    reasoning_word_count = len(reasoning_words)
+    
+    if total_citations >= 3:
+        words_per_citation = reasoning_word_count / total_citations
+        if total_citations >= 10 and words_per_citation < 3:
+            citation_dumping = -40
+            reasons["citation_dumping"] = f"Severe citation dumping detected. Posted {total_citations} citations with almost no reasoning ({reasoning_word_count} words)."
+        elif total_citations >= 5 and words_per_citation < 5:
+            citation_dumping = -30
+            reasons["citation_dumping"] = f"Significant citation dumping detected. Posted {total_citations} citations with very brief reasoning ({reasoning_word_count} words)."
+        elif words_per_citation < 10:
+            citation_dumping = -20
+            reasons["citation_dumping"] = f"Citation dumping detected. The ratio of reasoning text to citations is too low ({reasoning_word_count} words for {total_citations} citations)."
+        elif words_per_citation < 20:
+            citation_dumping = -10
+            reasons["citation_dumping"] = f"Mild citation dumping detected. More explanatory text would improve the quality of references."
+        else:
+            reasons["citation_dumping"] = f"Properly balanced citations: {reasoning_word_count} words of reasoning for {total_citations} citations."
+    else:
+        reasons["citation_dumping"] = "No citation dumping detected; links are kept minimal."
+
+    total_score = max(0, min(100, 50 + citation_present + peer_reviewed + logical_consistency + emotional_language + ad_hominem + citation_dumping))
     
     return {
         "citation_present": citation_present,
@@ -662,6 +712,7 @@ def calculate_credibility_score(content: str) -> dict:
         "logical_consistency": logical_consistency,
         "emotional_language": emotional_language,
         "ad_hominem": ad_hominem,
+        "citation_dumping": citation_dumping,
         "total_score": total_score,
         "reasoning": reasons
     }

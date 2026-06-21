@@ -759,4 +759,57 @@ def test_opinion_evolution():
     assert user_entry2["points"] == initial_score + 120
 
 
+def test_citation_dumping_penalty():
+    token = create_test_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    
+    # 1. Create a debate
+    debate_res = client.post("/debates", json={"title": "Citation Dumping Test", "description": "Comparing quality vs quantity"}, headers=headers)
+    assert debate_res.status_code in [200, 201]
+    debate_id = debate_res.json()["id"]
+
+    # 2. Post a citation-dumping argument (20 links, no explanation)
+    dumping_content = (
+        "Check these links: https://example.com/1 https://example.com/2 https://example.com/3 "
+        "https://example.com/4 https://example.com/5 https://example.com/6 https://example.com/7 "
+        "https://example.com/8 https://example.com/9 https://example.com/10 https://example.com/11 "
+        "https://example.com/12 https://example.com/13 https://example.com/14 https://example.com/15 "
+        "https://example.com/16 https://example.com/17 https://example.com/18 https://example.com/19 "
+        "https://example.com/20"
+    )
+    dump_res = client.post(f"/debates/{debate_id}/arguments", json={"content": dumping_content, "stance": "pro"}, headers=headers)
+    assert dump_res.status_code in [200, 201]
+    dump_data = dump_res.json()
+    
+    # Verify the citation dumping penalty is present in the breakdown and the score is penalized
+    assert "credibility_score" in dump_data
+    assert "credibility_breakdown" in dump_data
+    
+    import json
+    breakdown_dump = json.loads(dump_data["credibility_breakdown"])
+    assert "citation_dumping" in breakdown_dump
+    assert breakdown_dump["citation_dumping"] == -40
+    
+    # 3. Post a high-quality argument (2 studies with thorough explanation)
+    good_content = (
+        "According to a peer-reviewed study in the journal Nature (https://nature.com/articles/1), "
+        "research demonstrates that a structured reasoning process significantly improves the overall "
+        "quality of argumentative discourse. Another clinical trial published in Science (https://science.org/articles/2) "
+        "confirms these findings with extensive empirical evidence and a rigorous methodology. "
+        "Therefore, rather than simply dumping a long list of citations, arguments are far more persuasive "
+        "when each referenced source is accompanied by a detailed explanation that connects the evidence "
+        "back to the core thesis statement."
+    )
+    good_res = client.post(f"/debates/{debate_id}/arguments", json={"content": good_content, "stance": "pro"}, headers=headers)
+    assert good_res.status_code in [200, 201]
+    good_data = good_res.json()
+    
+    breakdown_good = json.loads(good_data["credibility_breakdown"])
+    assert "citation_dumping" in breakdown_good
+    assert breakdown_good["citation_dumping"] == 0
+    
+    # Quality > quantity: the structured argument must score higher
+    assert good_data["credibility_score"] > dump_data["credibility_score"]
+
+
 
